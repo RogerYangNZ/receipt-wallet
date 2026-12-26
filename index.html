@@ -131,7 +131,8 @@ ol{margin:0;padding-left:20px;display:grid;gap:8px}a{color:inherit}
 {
 'use strict';
 /* ---------- helpers ---------- */
-const $=s=>document.querySelector(s), HOSTED=!!window.claude?.use;
+const $=s=>document.querySelector(s), HOSTED=!!window.claude?.use, NATIVE=window.NATIVE||null;
+const phone=(op,o={})=>window.webkit.messageHandlers.native.postMessage({op,...o}); // the iPhone app's scanner, text reader and share sheet
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const ico=d=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const X=ico('<path d="M6 6l12 12M18 6 6 18"/>');
@@ -229,7 +230,7 @@ const deviceStore=async()=>{
         const body={message:(l.sha?'Update ':'Add ')+(l.data.store||l.data.name||'item'),content:await b64(new Blob([JSON.stringify(l.data,null,2)]))};if(l.sha)body.sha=l.sha;
         const r=await gh(enc(l.path),{method:'PUT',body}),n=await get('items',l.id);
         if(n){n.sha=r.content.sha;if(n.data.updatedAt===l.data.updatedAt)n.dirty=0;await put('items',n)}}
-      if(!far.has('README.md'))await gh(enc('README.md'),{method:'PUT',body:{message:'Add link to the app',content:await b64(new Blob([`# Receipts and cards\n\n**[Open the app](${location.href.split('#')[0]})**\n\nReceipts are in \`receipts/<year>/\`, cards in \`cards/\` and photos in \`files/<year>/\`.\nThe app writes these files. Keep this repository private.\n`]))}});
+      if(!far.has('README.md'))await gh(enc('README.md'),{method:'PUT',body:{message:'Add link to the app',content:await b64(new Blob([`# Receipts and cards\n\n**[Open the app](${NATIVE?NATIVE.site:location.href.split('#')[0]})**\n\nReceipts are in \`receipts/<year>/\`, cards in \`cards/\` and photos in \`files/<year>/\`.\nThe app writes these files. Keep this repository private.\n`]))}});
       saveCfg({last:Date.now(),size:repo.size});set('Synced');
       for(const d of [...items.values()])for(const f of d.files||[])if(!await get('files',f.id))try{await put('files',{...f,blob:await gh(enc(f.path),{raw:1}),dirty:0})}catch(e){if(e.status!==404)throw e}
       return true;
@@ -257,8 +258,8 @@ const ITER=1000000,TE=new TextEncoder,u8=s=>Uint8Array.from(atob(s),c=>c.charCod
 const lockKey=async(mail,pass,salt,iterations)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations},await crypto.subtle.importKey('raw',TE.encode(mail.trim().toLowerCase()+'\0'+pass.normalize('NFKC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 const lock=async(o,mail,pass)=>{const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));return{v:1,kdf:'PBKDF2-SHA256',iter:ITER,salt:s64(salt),iv:s64(iv),data:s64(await crypto.subtle.encrypt({name:'AES-GCM',iv},await lockKey(mail,pass,salt,ITER),TE.encode(JSON.stringify(o))))}};
 const unlock=async(l,mail,pass)=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(l.iv)},await lockKey(mail,pass,u8(l.salt),Math.min(+l.iter,5e6)),u8(l.data))));
-const HOME=(()=>{const m=/^([\w-]+)\.github\.io$/i.exec(location.hostname);return{owner:m?m[1]:cfg.owner||'',app:m?location.pathname.split('/')[1]||location.hostname:cfg.app||'receipt-wallet'}})();
-async function getLogin(){try{const r=await fetch('login.json',{cache:'no-store'});return r.ok?await r.json():r.status===404?null:undefined}catch{return undefined}}
+const HOME=NATIVE?{owner:NATIVE.owner,app:NATIVE.app}:(()=>{const m=/^([\w-]+)\.github\.io$/i.exec(location.hostname);return{owner:m?m[1]:cfg.owner||'',app:m?location.pathname.split('/')[1]||location.hostname:cfg.app||'receipt-wallet'}})();
+async function getLogin(){try{const r=await fetch(NATIVE?NATIVE.site+'login.json?'+Date.now():'login.json',{cache:'no-store'});return r.ok?await r.json():r.status===404?null:undefined}catch{return undefined}}
 const inp=(id,l,type,ac,v='')=>`<label class="l" for="${id}">${l}<input id="${id}" type="${type}" autocomplete="${ac}" autocapitalize="off" spellcheck="false" required value="${esc(v)}"></label>`;
 function gate(html){$('#gate').hidden=false;$('#gate').innerHTML='<div>'+html+'</div>';for(const e of document.querySelectorAll('header,main,nav'))e.inert=true}
 const ungate=()=>{$('#gate').hidden=true;$('#gate').innerHTML='';for(const e of document.querySelectorAll('header,main,nav'))e.inert=false};
@@ -268,7 +269,7 @@ async function loginScreen(msg){
   if(l===null)return setupScreen();
   gate(`<h1>Receipt wallet</h1><div class="slip"><form id="lf">${inp('lm','Email','email','username')}${inp('lp','Password','password','current-password')}<label class="ck" for="lk"><input id="lk" type="checkbox" checked>Stay logged in on this device</label><p id="err" role="alert">${esc(msg||(l===undefined?'Connect to the internet to log in.':''))}</p><button class="go">Log in</button><button type="button" class="quiet" id="lx">Forgot your password?</button></form></div>`);
   $('#lx').onclick=()=>gateForgot();
-  $('#lf').onsubmit=async e=>{e.preventDefault();const b=e.submitter||$('#lf .go');b.disabled=true;b.textContent='Checking…';fail('');
+  $('#lf').onsubmit=async e=>{e.preventDefault();if(!window.crypto?.subtle)return fail('This device can’t open the encrypted login. Update iOS and try again.');const b=e.submitter||$('#lf .go');b.disabled=true;b.textContent='Checking…';fail('');
     const f=l||await getLogin();let o;
     if(f)try{o=await unlock(f,$('#lm').value,$('#lp').value)}catch{}
     if(!o){b.disabled=false;b.textContent='Log in';return fail(f?'That email and password don’t match.':'The login can’t be reached. Check your connection.')}
@@ -319,7 +320,9 @@ async function readWithClaude(kind,pics,text,signal){
   const prompt=promptFor(kind,text);let imgs=[];if(!text)for(const p of pics.slice(0,2))imgs.push(...await pieces(p));
   const o={signal,cache:false,modelTier:'default'};if(imgs.length)o.images=imgs.slice(0,ai.max);return toJson((await ai.sample(prompt,o)).text)}
 let ocrW;
-async function readOnPhone(pics,signal){await lib('ocr');
+async function readOnPhone(pics,signal){
+  if(NATIVE)return phone('ocr',{images:await Promise.all(pics.slice(0,4).map(b64))});
+  await lib('ocr');
   const base=new URL('vendor/',location.href).href;
   ocrW??=await Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base.slice(0,-1),workerBlobURL:false});
   let t='';for(const p of pics.slice(0,2)){if(signal?.aborted)throw Error('stopped');t+=(await ocrW.recognize(p)).data.text+'\n'}return t}
@@ -463,7 +466,7 @@ async function detail(id){
    ${n!=null?`<div class="box${n<0?' plain':''}"><b>${esc(wtext(d))}</b><br>${n<0?'':'Until '+esc(nice(d.warrantyUntil))+'. '}${esc(d.warrantyNote)}${n<0?'':bg}</div>`:d.warrantyNote?`<div class="box plain">${esc(d.warrantyNote)}</div>`:''}
    <dl>${row('Bought',nice(d.date))+row('Category',d.category)+row('Return by',nice(d.returnBy))+row('Order no.',d.orderNo)+row('Paid with',d.payment)+row('Notes',d.notes)}</dl><div id="pics" style="display:grid;gap:12px"></div>${d.text&&!d.files?.length?`<details><summary>Original text</summary><pre class="m" style="white-space:pre-wrap;font-size:14px">${esc(d.text)}</pre></details>`:''}`}</div>${foot}`);
   if(card&&d.number&&d.barcode)try{await lib('bar');if(view!==id)return;const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),raw=d.number.replace(/\s/g,'');let ok=true;JsBarcode(s,d.barcode==='codabar'&&!/^[A-D]/i.test(raw)?'A'+raw+'A':raw,{format:d.barcode,displayValue:false,height:90,width:2,margin:8,valid:v=>ok=v});if(ok){const b=document.createElement('div');b.className='bc';b.append(s);$('#bc').append(b)}else $('#bc').innerHTML='<p class="s">This number doesn’t fit that barcode type. Edit the card to pick another.</p>'}catch{}
-  for(const f of d.files||[])try{const u=await store.url(f);if(view!==id)return;if(/^image/.test(f.type)){const i=new Image;i.className='big';i.alt=card?'Photo of the card':'Photo of the receipt';i.src=u;$('#pics').append(i)}else{const a=document.createElement('a');a.className='btn';a.href=u;a.target='_blank';a.rel='noopener';a.textContent='Open '+(f.name||'original PDF');$('#pics').append(a)}}catch{if(view===id)$('#pics').insertAdjacentHTML('beforeend','<p class="s">A photo hasn’t been downloaded to this phone yet. Connect to the internet to see it.</p>')}
+  for(const f of d.files||[])try{const u=await store.url(f);if(view!==id)return;if(/^image/.test(f.type)){const i=new Image;i.className='big';i.alt=card?'Photo of the card':'Photo of the receipt';i.src=u;$('#pics').append(i)}else{const a=document.createElement('a');a.className='btn';a.href=u;a.target='_blank';a.rel='noopener';a.textContent='Open '+(f.name||'original PDF');if(NATIVE)a.onclick=async e=>{e.preventDefault();phone('share',{name:f.name||'receipt.pdf',data:await b64(await store.blob(f))}).catch(()=>say('That file could not be opened.'))};$('#pics').append(a)}}catch{if(view===id)$('#pics').insertAdjacentHTML('beforeend','<p class="s">A photo hasn’t been downloaded to this phone yet. Connect to the internet to see it.</p>')}
 }
 function removeItem(id){const d=items.get(id);gone.add(id);close();draw();let undone=false;say('Deleted','Undo',()=>{undone=true;gone.delete(id);draw()},6000);
   setTimeout(async()=>{if(undone)return;try{await store.remove(d)}catch{say('That could not be deleted. It is still here.')}gone.delete(id);draw()},6000)}
@@ -483,7 +486,7 @@ async function backup(b){b.disabled=true;b.textContent='Collecting…';const out
   for(const d of items.values()){const c={...d,files:[]};for(const f of d.files||[])try{c.files.push({name:f.name,type:f.type,data:await b64(await store.blob(f))})}catch{miss++}out.push(c)}
   const data=new Blob([JSON.stringify({app:'receipt-wallet',version:1,saved:new Date().toISOString(),items:out})],{type:'application/json'}),filename=`receipts-backup-${today()}.json`;
   b.disabled=false;b.textContent='Download backup';
-  try{if(HOSTED){const dl=await claude.use('downloads');if(!dl)return say('Downloads aren’t available in this view.');await dl.save({filename,data})}else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click()}say(miss?`Backup made, but ${miss} photos could not be included.`:'Backup made',null,null,6000)}catch{say('The backup was not saved.')}}
+  try{if(HOSTED){const dl=await claude.use('downloads');if(!dl)return say('Downloads aren’t available in this view.');await dl.save({filename,data})}else if(NATIVE)await phone('share',{name:filename,data:await b64(data)});else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click()}say(miss?`Backup made, but ${miss} photos could not be included.`:'Backup made',null,null,6000)}catch{say('The backup was not saved.')}}
 async function restore(file){let j;try{j=JSON.parse(await file.text())}catch{}if(j?.app!=='receipt-wallet'||!Array.isArray(j.items))return settings('That isn’t a backup from this app.');
   let n=0,s=0;say('Adding from backup…',null,null,60000);
   try{for(const d of j.items){if(!d?.id||!/^[\w-]{4,40}$/.test(d.id)||items.has(d.id)){s++;continue}const base=fresh(d.kind==='card'?'card':'receipt'),o={};for(const k in base)o[k]=d[k]??base[k];o.updatedAt=d.updatedAt||Date.now();o.items&&=Array.isArray(d.items)?d.items:[];o.files=[];for(const f of d.files||[])if(/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(f.type))o.files.push(await store.putFile(unb64(f.data,f.type),f.name));await store.save(o);n++}}
@@ -513,7 +516,8 @@ B.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)re
   if(D.rm){d.items.splice(D.rm,1);$('#its').innerHTML=itemRows();return}
   if(D.rb){d.$blobs.splice(D.rb,1);return form()}if(D.rf){(d.$drop??=[]).push(d.files.find(f=>f.id===D.rf));d.files=d.files.filter(f=>f.id!==D.rf);return form()}
   switch(D.a){
-   case'close':return ask();case'cam':return $('#cam').click();case'pick':return $('#pick').click();
+   case'close':return ask();case'cam':if(!NATIVE)return $('#cam').click();
+    try{const p=await phone('scan');if(p.length)take(p.map((x,i)=>new File([unb64(x,'image/jpeg')],`Scan ${i+1}.jpg`,{type:'image/jpeg'})))}catch{$('#cam').click()}return;case'pick':return $('#pick').click();
    case'blank':start();if(draft.kind==='receipt'){draft.date=today();draft.items=[{name:'',qty:1,price:null}]}return form();
    case'paste':return open(bar('Paste a receipt')+'<div class="scr"><label class="l" for="pt">Text from the email or order page<textarea id="pt" rows="12"></textarea></label></div><div class="foot"><button type="button" class="go" data-a="pasted">Read it</button></div>');
    case'pasted':{const t=$('#pt').value.trim();if(t.length<10)return say('Paste the receipt text first.');start();return read(draft,[],t.padEnd(61))}
@@ -539,7 +543,7 @@ const boot=async h=>{if(h?.tab)tab=h.tab;draw();
   await store.start();
   if(!HOSTED&&!store.on()){if(cfg.temp&&!await store.pending())await store.wipe(),draw();loginScreen()}
   if(h?.draft){draft=h.draft;if(h.lost)draft.$msg='The page was updated. Add your photo again before saving.';form()}
-  if(!HOSTED&&'serviceWorker'in navigator&&/^https:|localhost|127\.0/.test(location.href))navigator.serviceWorker.register('sw.js').catch(()=>{})};
+  if(!HOSTED&&!NATIVE&&'serviceWorker'in navigator&&/^https:|localhost|127\.0/.test(location.href))navigator.serviceWorker.register('sw.js').catch(()=>{})};
 hot?.ready?hot.ready(boot):boot(hot?.data);
 }
 </script>
