@@ -118,6 +118,7 @@ ol{margin:0;padding-left:20px;display:grid;gap:8px}a{color:inherit}
 #gate{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:5;padding:max(28px,6vh) 16px 40px}
 #gate>div{width:100%;max-width:440px;margin-inline:auto;display:grid;gap:20px}
 #gate .slip{padding:20px 20px 32px}#gate form{display:grid;gap:14px}
+.sec{-webkit-text-security:disc}
 .ck{display:flex;gap:10px;align-items:center;min-height:44px}.ck input{width:22px;height:22px;accent-color:var(--ink)}
 #err{color:var(--bad);font-weight:600}
 </style>
@@ -151,6 +152,8 @@ const REG={NZ:'NZD',AU:'AUD',GB:'GBP',IE:'EUR',US:'USD',CA:'CAD',SG:'SGD',HK:'HK
 const region=(navigator.language.split('-').pop()||'').toUpperCase(), MDY=region==='US';
 let cfg={};try{cfg=JSON.parse(localStorage.getItem('wallet.cfg'))||{}}catch{}
 try{cfg.token||=sessionStorage.getItem('wallet.t')||''}catch{}
+const realKey=k=>/^sk-ant-\S{20,}$/.test(k||'');
+if(cfg.claudeKey&&!realKey(cfg.claudeKey)){delete cfg.claudeKey;try{localStorage.setItem('wallet.cfg',JSON.stringify({...cfg,token:cfg.temp?'':cfg.token}))}catch{}}
 const saveCfg=o=>{Object.assign(cfg,o);try{localStorage.setItem('wallet.cfg',JSON.stringify({...cfg,token:cfg.temp?'':cfg.token}));cfg.temp&&cfg.token?sessionStorage.setItem('wallet.t',cfg.token):sessionStorage.removeItem('wallet.t')}catch{}};
 const cur=()=>cfg.currency||REG[region]||'NZD';
 const items=new Map();   // id -> data
@@ -276,7 +279,7 @@ function setupScreen(again){
   const on=!!cfg.token&&!$('#gate').innerHTML;
   gate(`<h1>${again?'New login':'Create your login'}</h1><div class="slip"><form id="sf">
    <p><a href="https://github.com/settings/personal-access-tokens/new?name=Receipt+wallet&contents=write" target="_blank" rel="noopener">Make an access key on GitHub</a>. Choose “Only select repositories”, pick <b>my-receipts</b> and <b>${esc(HOME.app)}</b>, and set Contents to “Read and write”.</p>
-   ${inp('st','Access key','password','off').replace(on?' required':'\0','').replace('type=',`placeholder="${on?'Leave empty to keep the current key':'github_pat_…'}" type=`)}${inp('sm','Email','email','username')}${inp('sp','New password, 14 characters or more','password','new-password')}${inp('sq','Password again','password','new-password')}
+   ${inp('st','Access key','text','off').replace('<input','<input class="sec" data-1p-ignore data-lpignore="true"').replace(on?' required':'\0','').replace('type=',`placeholder="${on?'Leave empty to keep the current key':'github_pat_…'}" type=`)}${inp('sm','Email','email','username')}${inp('sp','New password, 14 characters or more','password','new-password')}${inp('sq','Password again','password','new-password')}
    <p class="s">Use four or more unrelated words. The locked key sits at a public address, so a short or reused password could be guessed.</p>
    <details><summary>Repositories</summary><div class="f" style="padding-top:10px">${inp('so','GitHub username','text','off',cfg.owner||HOME.owner)}${inp('sr','Receipts (private)','text','off',cfg.repo||'my-receipts')}${inp('sa','App (public)','text','off',HOME.app)}</div></details>
    <p id="err" role="alert"></p><button class="go">Save login</button>${again?'<button type="button" class="quiet" id="sb">Cancel</button>':''}</form></div>`);
@@ -478,7 +481,7 @@ async function settings(msg){
     ${cfg.last?`<div class="box plain"><b>${mb<1?'Under 1 MB':mb.toFixed(1)+' MB'} of about 10 GB used</b><div class="bg"><i style="background:var(--ink);width:${Math.max(.5,mb/10240*100)}%"></i></div></div>`:''}<button type="button" class="go" data-a="sync">Sync now</button>`
     :'<p>Log in to sync.</p>'}
     <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-a="relog">Change password or key</button><button type="button" data-a="out">Log out</button></div></section>
-    <section class="stack" style="justify-items:stretch"><h2>Reading receipts</h2><p>${cfg.claudeKey?'Claude reads your receipts when you’re online. Offline, this phone does it.':'This phone reads receipts by itself, free and offline. It copes with clear print but makes more mistakes. Add a Claude API key for better reading; each scan is billed to that key.'}</p><label class="l" for="ck">Claude API key (optional)<input id="ck" type="password" autocomplete="off" placeholder="${cfg.claudeKey?'Saved on this device':'sk-ant-…'}"></label><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-a="ckey">Save key</button>${cfg.claudeKey?'<button type="button" class="quiet" data-a="ckdel">Remove key</button>':''}</div></section>`
+    <section class="stack" style="justify-items:stretch"><h2>Reading receipts</h2><p>${cfg.claudeKey?'A Claude key is saved. Claude reads your receipts when you’re online, and this device does it offline.':'This device reads receipts by itself, free and offline. You can leave the box below empty. For fewer mistakes, add a paid Claude API key, which starts with sk-ant-. It isn’t your app password.'}</p><label class="l" for="ck">Claude API key (optional)<input id="ck" class="sec" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" placeholder="${cfg.claudeKey?'Saved on this device':'sk-ant-…'}"></label><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-a="ckey">Save key</button>${cfg.claudeKey?'<button type="button" class="quiet" data-a="ckdel">Remove key</button>':''}</div></section>`
   :`<section class="stack"><h2>Where this is kept</h2><p>${many(r,'receipt')} and ${many(n.length-r,'card')} are saved with this page in your Claude account, on every device where you sign in. This page can’t reach GitHub; the web app with its own login does that. Move across any time with a backup file.</p></section>`}
   <section class="stack" style="justify-items:stretch"><h2>Backup file</h2><p>One file with every receipt, card and photo.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-a="export">Download backup</button><button type="button" data-a="import">Add from backup</button></div></section>
   <section class="stack" style="justify-items:stretch"><h2>Usual currency</h2><label class="l" for="ccy">Used when a receipt doesn’t say<select id="ccy">${[...new Set(Object.values(REG))].map(c=>`<option${c===cur()?' selected':''}>${c}</option>`).join('')}</select></label></section></div>`)}
@@ -528,7 +531,7 @@ B.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)re
    case'export':return backup(b);case'import':return $('#imp').click();
    case'sync':{b.disabled=true;b.textContent='Syncing…';const r=await store.sync();return settings(r===true?'Everything is in GitHub.':r||'A sync is already running.')}
    case'relog':close();return setupScreen(true);
-   case'ckey':{const v=$('#ck').value.trim();if(!v)return say('Paste a key first.');saveCfg({claudeKey:v});return settings('Claude will read new receipts.')}
+   case'ckey':{const v=$('#ck').value.trim();if(!realKey(v)){$('#ck').value='';return say('That isn’t a Claude API key. They start with sk-ant-. Nothing was saved.',null,null,7000)}saveCfg({claudeKey:v});return settings('Claude will read new receipts.')}
    case'ckdel':saveCfg({claudeKey:''});return settings('Key removed.');
    case'out':{const p=await store.pending();if(p&&!b.dataset.sure){b.dataset.sure=1;b.textContent=`${many(p,'item')} not in GitHub yet. Press again to log out and lose ${p===1?'it':'them'}`;return}await store.wipe();saveCfg({token:'',claudeKey:'',last:0});close();draw();return loginScreen()}}
 });
