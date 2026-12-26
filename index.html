@@ -4,14 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Receipt wallet</title>
-<meta name="claude:search" content="A personal receipt organiser and card holder for a phone. Photograph a receipt or add a PDF, screenshot or email text; the store, items, total and warranty are filled in for checking, then searched and sorted by category. A second tab keeps membership and library cards with their numbers and barcodes. White till-roll slips on a pink ground. Also known as a receipt scanner, warranty tracker or expense tracker.">
+<meta name="claude:search" content="A personal receipt organiser and card holder for a phone. Photograph a receipt or add a PDF, screenshot or email text; the store, items, total and warranty are filled in for checking, then searched and sorted by category. A second tab keeps membership and library cards with their numbers and barcodes. White till-roll slips on a light blue ground. Also known as a receipt scanner, warranty tracker or expense tracker.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' blob: data: https://api.github.com https://api.anthropic.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#f9bccb"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Receipts"><meta name="robots" content="noindex">
+<meta name="theme-color" content="#e3eef9"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Receipts"><meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rethink+Sans:wght@400;600;800&family=Spline+Sans+Mono:wght@400;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f9bccb,#2c1521);--deep:light-dark(#f29bb0,#47263a);--paper:light-dark(#fff,#3a2130);--ink:light-dark(#1b2263,#ffe6ec);--soft:light-dark(#555b8f,#d9aebc);--line:light-dark(#d5d7e8,#5d3b4e);--hot:#ffe04a;--on:#1b2263;--bad:light-dark(#b3123c,#ff9db3)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:#e3eef9;--deep:#cfe0f3;--chip:#b0c9e4;--paper:#fff;--ink:#12263f;--soft:#51647c;--line:#ccd9e7;--hot:#1b5fc1;--on:#fff;--tag:#d6e6fa;--tagon:#14498f;--bad:#b3123c}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Rethink Sans",system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto}
@@ -37,8 +36,8 @@ header{padding:14px max(16px,4vw) 10px;display:grid;gap:12px;width:100%;max-widt
 #q{width:100%;height:48px;border:0;border-radius:12px;background:var(--paper);padding:0 16px 0 46px}
 #q::placeholder{color:var(--soft);opacity:1}
 #chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1*max(16px,4vw));padding-inline:max(16px,4vw)}
-#chips button{flex:none;background:none;box-shadow:inset 0 0 0 2px var(--deep);border-radius:99px;min-height:44px;padding-inline:14px}
-#chips [aria-pressed=true]{background:var(--ink);color:var(--bg);box-shadow:none}
+#chips button{flex:none;background:none;box-shadow:inset 0 0 0 2px var(--chip);border-radius:99px;min-height:44px;padding-inline:14px}
+#chips [aria-pressed=true]{background:var(--ink);color:#fff;box-shadow:none}
 </style>
 <header>
   <div class="top"><h1 id="title">Receipts</h1>
@@ -56,9 +55,9 @@ main{overflow-y:auto;padding:6px max(16px,4vw) 28px;width:100%;max-width:1240px;
 .row{width:100%;background:none;border-radius:0;padding:13px 0;display:grid;grid-template-columns:1fr auto;gap:2px 12px;text-align:left;font-weight:400;border-bottom:1.5px dashed var(--line);justify-content:stretch}
 .row:last-child{border:0}.row b{font-weight:800;font-size:17px;overflow-wrap:anywhere}.row .num{font-weight:600}.row>:nth-child(2),.row>:nth-child(4){text-align:right}
 .row .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.w{grid-column:1/-1;justify-self:start;font-size:14px;font-weight:600;padding:1px 8px;border-radius:6px;background:var(--hot);color:var(--on);margin-top:4px}
+.w{grid-column:1/-1;justify-self:start;font-size:14px;font-weight:600;padding:1px 8px;border-radius:6px;background:var(--tag);color:var(--tagon);margin-top:4px}
 .w.old{background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--soft)}
-mark{background:var(--hot);color:var(--on);border-radius:3px}
+mark{background:#bfd9f8;color:var(--ink);border-radius:3px}
 .cards{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))}
 .card{aspect-ratio:1.586;border-radius:16px;padding:18px;color:#fff;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;text-align:left;background:var(--c);overflow:hidden;position:relative;font-weight:400;width:100%}
 .card::after{content:"";position:absolute;right:-22%;bottom:-60%;width:75%;aspect-ratio:1;border-radius:50%;background:#ffffff1f}
@@ -69,7 +68,7 @@ mark{background:var(--hot);color:var(--on);border-radius:3px}
 .tot{border-top:1.5px dashed var(--line);margin-top:8px;padding-top:9px;font-weight:600;font-size:18px}
 .stack{display:grid;gap:12px;justify-items:start}
 </style>
-<main id="main"><div id="note" hidden style="background:var(--hot);color:var(--on);padding:10px 14px;border-radius:10px;margin-bottom:14px"></div><div id="list" aria-live="polite"></div></main>
+<main id="main"><div id="note" hidden style="background:var(--tag);color:var(--tagon);padding:10px 14px;border-radius:10px;margin-bottom:14px"></div><div id="list" aria-live="polite"></div></main>
 <style>
 nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;background:var(--paper);padding:8px 16px max(8px,env(safe-area-inset-bottom,0px))}
 nav button{background:none;flex-direction:column;gap:2px;font-size:14px;min-height:52px;padding:4px;color:var(--soft)}
@@ -83,7 +82,7 @@ nav #add{background:var(--hot);color:var(--on);flex-direction:row;font-size:17px
 </nav>
 <style>
 dialog{border:0;padding:0;background:var(--paper);color:var(--ink);width:100%;max-width:none;height:100%;max-height:none;margin:0}
-dialog::backdrop{background:#1b2263aa}
+dialog::backdrop{background:#12263f99}
 dialog.menu{height:auto;margin:auto 0 0;border-radius:20px 20px 0 0}
 #body{display:grid;grid-template-rows:auto 1fr auto;height:100%}
 .bar{display:flex;align-items:center;gap:8px;padding:10px 16px}.bar h2{flex:1}.bar button{padding:0;width:44px}
@@ -94,20 +93,20 @@ dialog.menu{height:auto;margin:auto 0 0;border-radius:20px 20px 0 0}
 .f{display:grid;gap:14px;grid-template-columns:repeat(6,1fr)}.f>*{grid-column:span 6}.f .h{grid-column:span 3}.f .t{grid-column:span 2}
 label.num{font-family:inherit}label.num input{font-family:'Spline Sans Mono',ui-monospace,monospace}
 label.l{display:grid;gap:4px;font-size:14px;font-weight:600;align-content:start}
-.l input,.l select,.l textarea,.it input{width:100%;height:46px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:light-dark(#fff,#2c1521);font-size:16px;font-weight:400}
+.l input,.l select,.l textarea,.it input{width:100%;height:46px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:#fff;font-size:16px;font-weight:400}
 .l textarea{height:auto;padding:10px 12px;resize:vertical}
-.un input,.un select{background:light-dark(#fff6bd,#5a4a10);border-color:light-dark(#c9a900,#ffe04a)}
+.un input,.un select{background:#fff6bd;border-color:#c9a900}
 .it{display:grid;grid-template-columns:1fr 54px 92px 44px;gap:6px;margin-bottom:6px}.it button{padding:0;background:none}
 .it input{padding-inline:9px}
 .ph{display:flex;gap:10px;overflow-x:auto}.ph button,.ph a{flex:none;padding:0;background:var(--deep);border-radius:10px;overflow:hidden;position:relative}
 .ph img{height:150px;display:block;max-width:none}
 .read{position:relative;overflow:hidden;border-radius:12px;background:var(--deep);display:grid;place-items:center;max-height:52vh}
 .read img{max-width:100%;max-height:52vh;display:block}
-.read::after{content:"";position:absolute;inset:0 0 auto;height:28%;background:linear-gradient(#ffe04a00,#ffe04abb);border-bottom:3px solid var(--hot);animation:sc 2.2s ease-in-out infinite alternate}
+.read::after{content:"";position:absolute;inset:0 0 auto;height:28%;background:linear-gradient(#1b5fc100,#1b5fc166);border-bottom:3px solid var(--hot);animation:sc 2.2s ease-in-out infinite alternate}
 @keyframes sc{from{transform:translateY(-60%)}to{transform:translateY(265%)}}
 .big{max-width:100%;border-radius:12px;display:block;margin-inline:auto}
-.box{background:var(--hot);color:var(--on);border-radius:12px;padding:12px 14px}.box.plain{background:var(--bg);color:var(--ink)}
-.box .bg{height:10px;background:#1b226333;border-radius:9px;margin-top:8px}.box .bg i{display:block;height:100%;background:var(--on);border-radius:9px}
+.box{background:var(--tag);color:var(--tagon);border-radius:12px;padding:12px 14px}.box.plain{background:var(--bg);color:var(--ink)}
+.box .bg{height:10px;background:#fff;border-radius:9px;margin-top:8px}.box .bg i{display:block;height:100%;background:var(--tagon);border-radius:9px}
 .no{font-size:clamp(26px,8vw,40px);font-weight:600;line-height:1.15;overflow-wrap:anywhere}
 .bc{background:#fff;border-radius:12px;padding:12px;text-align:center}.bc svg{max-width:100%;height:auto}
 dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -356,7 +355,7 @@ const hay=new WeakMap();
 const text=d=>{let h=hay.get(d);if(!h){h=(d.kind==='card'?[d.name,d.type,d.number,String(d.number||'').replace(/\W/g,''),d.holder,d.phone,d.notes]:[d.store,d.category,(d.items||[]).map(i=>i.name).join(' '),d.orderNo,d.payment,d.notes,d.warrantyNote,d.total,d.date,nice(d.date),day(d.date)?.toLocaleDateString(undefined,{month:'long'}),d.text]).filter(x=>x!=null).join(' \n ').toLowerCase();hay.set(d,h)}return h};
 const hit=(s,ws)=>{let h=esc(s);for(const w of ws)if(w.length>1)h=h.replace(new RegExp('('+esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')(?![^<]*>)','ig'),'<mark>$1</mark>');return h};
 const wtext=d=>{const n=daysTo(d.warrantyUntil);if(n==null)return'';if(n<0)return'Warranty ended '+nice(d.warrantyUntil);if(n===0)return'Warranty ends today';if(n<62)return`Warranty ends in ${n} day${n===1?'':'s'}`;const m=Math.floor(n/30.44);return`Warranty: ${m<24?m+' months':Math.floor(m/12)+' years'} left`};
-const COL=['#1b2263','#b01c47','#0b6664','#6b35a8','#8f4300','#2b5a86'];
+const COL=['#1b5fc1','#12263f','#0b6b74','#4a4fb5','#3b5b7a','#0d5a94'];
 const colour=d=>COL[[...(d.name||'')].reduce((a,c)=>a+c.charCodeAt(0),0)%COL.length];
 const group=n=>/\s|-/.test(n||'')?n:String(n||'').replace(/(.{4})(?=.)/g,'$1 ');
 function draw(){
@@ -373,8 +372,8 @@ function draw(){
   let r=mine.filter(d=>(filter==='all'||(filter==='warranty'?daysTo(d.warrantyUntil)>=0&&d.warrantyUntil:(card?d.type:d.category)===filter.slice(2)))&&ws.every(w=>text(d).includes(w)));
   const L=$('#list');L.className=card?'cards':'';
   if(!loaded){L.innerHTML='<p>Opening your wallet…</p>';return}
-  if(!mine.length){L.className='';L.innerHTML=card?`<div class="empty"><div class="card" style="--c:#1b2263" aria-hidden="true"><b>Library card</b><span class="num">2 1234 5678 9012</span></div><div class="stack"><h2>Leave the cards at home</h2><p>Photograph a library, breakdown cover or loyalty card. Its number is kept large enough to read out, with a barcode to scan where the number supports one.</p><p class="s">Not for bank or credit cards. The card on this screen is an example.</p></div></div>`
-    :`<div class="empty"><div class="slip m" aria-hidden="true"><div style="text-align:center;font-weight:600;font-size:18px">Corner Hardware</div><div style="text-align:center;padding-bottom:10px">12 Mar</div><div class="ln"><span>Cordless drill</span><span>189.00</span></div><div class="ln"><span>Screws, 200 pack</span><span>12.50</span></div><div class="ln tot"><span>Total</span><span>201.50</span></div><p style="margin-top:12px;background:var(--hot);color:var(--on);padding:4px 8px">2 year warranty on tools</p></div><div class="stack"><h2>Start with the receipt nearest to you</h2><p>Take a photo, or add a PDF, screenshot or email text. The store, items, total and warranty are filled in, and you correct anything that’s wrong before saving.</p><p class="s">The receipt on this screen is an example.</p></div></div>`;return}
+  if(!mine.length){L.className='';L.innerHTML=card?`<div class="empty"><div class="card" style="--c:#1b5fc1" aria-hidden="true"><b>Library card</b><span class="num">2 1234 5678 9012</span></div><div class="stack"><h2>Leave the cards at home</h2><p>Photograph a library, breakdown cover or loyalty card. Its number is kept large enough to read out, with a barcode to scan where the number supports one.</p><p class="s">Not for bank or credit cards. The card on this screen is an example.</p></div></div>`
+    :`<div class="empty"><div class="slip m" aria-hidden="true"><div style="text-align:center;font-weight:600;font-size:18px">Corner Hardware</div><div style="text-align:center;padding-bottom:10px">12 Mar</div><div class="ln"><span>Cordless drill</span><span>189.00</span></div><div class="ln"><span>Screws, 200 pack</span><span>12.50</span></div><div class="ln tot"><span>Total</span><span>201.50</span></div><p style="margin-top:12px;background:var(--tag);color:var(--tagon);padding:4px 8px">2 year warranty on tools</p></div><div class="stack"><h2>Start with the receipt nearest to you</h2><p>Take a photo, or add a PDF, screenshot or email text. The store, items, total and warranty are filled in, and you correct anything that’s wrong before saving.</p><p class="s">The receipt on this screen is an example.</p></div></div>`;return}
   if(!r.length){L.innerHTML=`<div class="stack"><h2>Nothing matches</h2><p>No ${card?'card':'receipt'} has ${ws.length?'“'+esc($('#q').value.trim())+'”':'that filter'}.</p><button type="button" data-clear>Clear search</button></div>`;return}
   if(card){r.sort((a,b)=>(a.name||'').localeCompare(b.name||''));L.innerHTML=r.map(d=>`<button type="button" class="card" data-id="${esc(d.id)}" style="--c:${colour(d)}"><span><b>${esc(d.name||'Card')}</b><br>${esc(d.type)}</span><span class="num">${esc(group(d.number))}</span></button>`).join('');return}
   const w=filter==='warranty';r.sort((a,b)=>w?a.warrantyUntil.localeCompare(b.warrantyUntil):(b.date||'').localeCompare(a.date||'')||b.createdAt-a.createdAt);
