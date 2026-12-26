@@ -1,5 +1,5 @@
 // Keeps the app itself on the phone so it opens with no signal. Receipts live in IndexedDB, not here.
-const C = 'receipt-wallet-v4';
+const C = 'receipt-wallet-v5';
 const SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'vendor/JsBarcode.all.min.js', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/tesseract-core-simd-lstm.wasm.js', 'vendor/eng.traineddata.gz'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));

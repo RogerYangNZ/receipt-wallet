@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Receipt wallet</title>
 <meta name="claude:search" content="A personal receipt organiser and card holder for a phone. Photograph a receipt or add a PDF, screenshot or email text; the store, items, total and warranty are filled in for checking, then searched and sorted by category. A second tab keeps membership and library cards with their numbers and barcodes. White till-roll slips on a light blue ground. Also known as a receipt scanner, warranty tracker or expense tracker.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' blob: data: https://api.github.com https://api.anthropic.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' blob: data: https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#e3eef9"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Receipts"><meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rethink+Sans:wght@400;600;800&family=Spline+Sans+Mono:wght@400;600&display=swap">
@@ -152,8 +152,7 @@ const REG={NZ:'NZD',AU:'AUD',GB:'GBP',IE:'EUR',US:'USD',CA:'CAD',SG:'SGD',HK:'HK
 const region=(navigator.language.split('-').pop()||'').toUpperCase(), MDY=region==='US';
 let cfg={};try{cfg=JSON.parse(localStorage.getItem('wallet.cfg'))||{}}catch{}
 try{cfg.token||=sessionStorage.getItem('wallet.t')||''}catch{}
-const realKey=k=>/^sk-ant-\S{20,}$/.test(k||'');
-if(cfg.claudeKey&&!realKey(cfg.claudeKey)){delete cfg.claudeKey;try{localStorage.setItem('wallet.cfg',JSON.stringify({...cfg,token:cfg.temp?'':cfg.token}))}catch{}}
+if('claudeKey'in cfg){delete cfg.claudeKey;try{localStorage.setItem('wallet.cfg',JSON.stringify({...cfg,token:cfg.temp?'':cfg.token}))}catch{}} // option removed; forget any saved value
 const saveCfg=o=>{Object.assign(cfg,o);try{localStorage.setItem('wallet.cfg',JSON.stringify({...cfg,token:cfg.temp?'':cfg.token}));cfg.temp&&cfg.token?sessionStorage.setItem('wallet.t',cfg.token):sessionStorage.removeItem('wallet.t')}catch{}};
 const cur=()=>cfg.currency||REG[region]||'NZD';
 const items=new Map();   // id -> data
@@ -318,11 +317,7 @@ const promptFor=(kind,text)=>(kind==='card'
 const toJson=t=>{const a=t.indexOf('{'),b=t.lastIndexOf('}');return JSON.parse(t.slice(a,b+1))};
 async function readWithClaude(kind,pics,text,signal){
   const prompt=promptFor(kind,text);let imgs=[];if(!text)for(const p of pics.slice(0,2))imgs.push(...await pieces(p));
-  if(HOSTED){const o={signal,cache:false,modelTier:'default'};if(imgs.length)o.images=imgs.slice(0,ai.max);return toJson((await ai.sample(prompt,o)).text)}
-  const content=[];for(const i of imgs)content.push({type:'image',source:{type:'base64',media_type:'image/jpeg',data:await b64(i)}});content.push({type:'text',text:prompt});
-  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal,headers:{'content-type':'application/json','x-api-key':cfg.claudeKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:4000,messages:[{role:'user',content}]})});
-  if(!r.ok)throw Error(r.status===401?'The Claude key was not accepted.':'Claude answered with error '+r.status+'.');
-  return toJson((await r.json()).content.filter(c=>c.type==='text').map(c=>c.text).join(''))}
+  const o={signal,cache:false,modelTier:'default'};if(imgs.length)o.images=imgs.slice(0,ai.max);return toJson((await ai.sample(prompt,o)).text)}
 let ocrW;
 async function readOnPhone(pics,signal){await lib('ocr');
   const base=new URL('vendor/',location.href).href;
@@ -415,8 +410,8 @@ async function read(d,pics,txt){
   open(bar(d.kind==='card'?'Reading the card':'Reading the receipt')+`<div class="scr">${img?`<div class="read"><img src="${img.u}" alt="Your photo"></div>`:''}<p role="status">Looking for ${d.kind==='card'?'the name and number':'the store, items, total and warranty'}. This can take up to a minute.</p><button type="button" data-a="skip">Fill it in myself</button></div>`);
   let r,how='';
   try{const useful=txt.trim().length>60;
-    if(HOSTED||cfg.claudeKey&&navigator.onLine)try{r=await readWithClaude(d.kind,pics,useful?txt:'',sig);how='Claude'}catch(e){if(sig.aborted||HOSTED)throw e;how=''}
-    if(!r){const t=useful?txt:await readOnPhone(pics,sig);d.text=t.slice(0,8000);r=d.kind==='card'?{number:(t.match(/\d[\d ]{5,}\d/)||[''])[0].trim(),name:(t.split('\n').find(s=>/[A-Za-z]{3}/.test(s))||'').trim(),unsure:['name','number']}:parseText(t)}
+    if(HOSTED){r=await readWithClaude(d.kind,pics,useful?txt:'',sig);how='Claude'}
+    else{const t=useful?txt:await readOnPhone(pics,sig);d.text=t.slice(0,8000);r=d.kind==='card'?{number:(t.match(/\d[\d ]{5,}\d/)||[''])[0].trim(),name:(t.split('\n').find(s=>/[A-Za-z]{3}/.test(s))||'').trim(),unsure:['name','number']}:parseText(t)}
   }catch(e){if(draft!==d||sig.aborted)return;const c=e.code;if(c==='not_granted'||c==='sampling_disabled')ai=null;
     d.$msg=c==='rate_limited'?'Claude is at its usage limit for now. Your photo is kept; fill in the details or try again later.':c==='not_granted'?'Reading was not allowed, so fill in the details yourself.':'The details could not be read. Your photo is kept; fill them in below.';return form()}
   if(draft!==d||sig.aborted)return;
@@ -426,7 +421,7 @@ async function read(d,pics,txt){
     d.items=(Array.isArray(r.items)?r.items:[]).slice(0,80).map(i=>({name:String(i?.name??'').slice(0,200),qty:num(i?.qty)||1,price:num(i?.price)}));
     const m=num(r.warrantyMonths);if(m>0&&m<=600){d.warrantyMonths=Math.round(m);d.warrantyUntil=addMonths(d.date,d.warrantyMonths)}}
   d.$un=Array.isArray(r.unsure)?r.unsure.map(String):[];
-  d.$msg=how||!d.$un.length?'Filled in from your '+(pics.length?'photo':'text')+'. Check it, then save.'+(d.$un.length?' Yellow fields were hard to read.':''):'Read on this phone. Check every field, especially the yellow ones.';form()}
+  d.$msg=how||!d.$un.length?'Filled in from your '+(pics.length?'photo':'text')+'. Check it, then save.'+(d.$un.length?' Yellow fields were hard to read.':''):'Read on this device. Check every field, especially the yellow ones.';form()}
 const fld=(k,l,o={})=>{const v=draft[k],un=draft.$un?.includes(k)?' un':'';return`<label class="l ${o.c||''}${un}" for="f-${k}">${l}${o.area?`<textarea id="f-${k}" data-f="${k}" rows="3">${esc(v)}</textarea>`:o.sel?`<select id="f-${k}" data-f="${k}">${o.sel.map(x=>{const[a,b]=Array.isArray(x)?x:[x,x];return`<option value="${esc(a)}"${String(v??'')===String(a)?' selected':''}>${esc(b)}</option>`}).join('')}</select>`:`<input id="f-${k}" data-f="${k}" type="${o.type||'text'}" ${o.type==='date'?'':'autocomplete="off"'} ${o.mode?`inputmode="${o.mode}"`:''} value="${esc(v)}">`}</label>`};
 const itemRows=()=>draft.items.map((i,n)=>`<div class="it"><input id="n${n}" aria-label="Item ${n+1} name" data-i="${n}" data-k="name" value="${esc(i.name)}" placeholder="Item"><input id="q${n}" aria-label="Quantity" inputmode="decimal" data-i="${n}" data-k="qty" value="${esc(i.qty)}"><input id="p${n}" class="num" aria-label="Price" inputmode="decimal" data-i="${n}" data-k="price" value="${i.price==null?'':esc(i.price.toFixed?.(2)??i.price)}" placeholder="0.00"><button type="button" data-rm="${n}" aria-label="Remove item ${n+1}">${X}</button></div>`).join('');
 const WM=[['','None'],[3,'3 months'],[6,'6 months'],[12,'1 year'],[24,'2 years'],[36,'3 years'],[60,'5 years'],[84,'7 years'],[120,'10 years']];
@@ -480,8 +475,7 @@ async function settings(msg){
   ${dev?`<section class="stack" style="justify-items:stretch"><h2>GitHub backup</h2>${store.on()?`<p>${many(r,'receipt')} and ${many(n.length-r,'card')} are on this device${p?`; ${p} not yet uploaded`:cfg.last?' and in GitHub':''}. ${cfg.last?'Last synced '+esc(new Date(cfg.last).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}))+'.':''}</p>${cfg.err&&store.status!=='Synced'?`<p class="s" style="color:var(--bad)">${esc(cfg.err)}</p>`:''}
     ${cfg.last?`<div class="box plain"><b>${mb<1?'Under 1 MB':mb.toFixed(1)+' MB'} of about 10 GB used</b><div class="bg"><i style="background:var(--ink);width:${Math.max(.5,mb/10240*100)}%"></i></div></div>`:''}<button type="button" class="go" data-a="sync">Sync now</button>`
     :'<p>Log in to sync.</p>'}
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-a="relog">Change password or key</button><button type="button" data-a="out">Log out</button></div></section>
-    <section class="stack" style="justify-items:stretch"><h2>Reading receipts</h2><p>${cfg.claudeKey?'A Claude key is saved. Claude reads your receipts when you’re online, and this device does it offline.':'This device reads receipts by itself, free and offline. You can leave the box below empty. For fewer mistakes, add a paid Claude API key, which starts with sk-ant-. It isn’t your app password.'}</p><label class="l" for="ck">Claude API key (optional)<input id="ck" class="sec" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" placeholder="${cfg.claudeKey?'Saved on this device':'sk-ant-…'}"></label><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-a="ckey">Save key</button>${cfg.claudeKey?'<button type="button" class="quiet" data-a="ckdel">Remove key</button>':''}</div></section>`
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-a="relog">Change password or key</button><button type="button" data-a="out">Log out</button></div></section>`
   :`<section class="stack"><h2>Where this is kept</h2><p>${many(r,'receipt')} and ${many(n.length-r,'card')} are saved with this page in your Claude account, on every device where you sign in. This page can’t reach GitHub; the web app with its own login does that. Move across any time with a backup file.</p></section>`}
   <section class="stack" style="justify-items:stretch"><h2>Backup file</h2><p>One file with every receipt, card and photo.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-a="export">Download backup</button><button type="button" data-a="import">Add from backup</button></div></section>
   <section class="stack" style="justify-items:stretch"><h2>Usual currency</h2><label class="l" for="ccy">Used when a receipt doesn’t say<select id="ccy">${[...new Set(Object.values(REG))].map(c=>`<option${c===cur()?' selected':''}>${c}</option>`).join('')}</select></label></section></div>`)}
@@ -531,9 +525,7 @@ B.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)re
    case'export':return backup(b);case'import':return $('#imp').click();
    case'sync':{b.disabled=true;b.textContent='Syncing…';const r=await store.sync();return settings(r===true?'Everything is in GitHub.':r||'A sync is already running.')}
    case'relog':close();return setupScreen(true);
-   case'ckey':{const v=$('#ck').value.trim();if(!realKey(v)){$('#ck').value='';return say('That isn’t a Claude API key. They start with sk-ant-. Nothing was saved.',null,null,7000)}saveCfg({claudeKey:v});return settings('Claude will read new receipts.')}
-   case'ckdel':saveCfg({claudeKey:''});return settings('Key removed.');
-   case'out':{const p=await store.pending();if(p&&!b.dataset.sure){b.dataset.sure=1;b.textContent=`${many(p,'item')} not in GitHub yet. Press again to log out and lose ${p===1?'it':'them'}`;return}await store.wipe();saveCfg({token:'',claudeKey:'',last:0});close();draw();return loginScreen()}}
+   case'out':{const p=await store.pending();if(p&&!b.dataset.sure){b.dataset.sure=1;b.textContent=`${many(p,'item')} not in GitHub yet. Press again to log out and lose ${p===1?'it':'them'}`;return}await store.wipe();saveCfg({token:'',last:0});close();draw();return loginScreen()}}
 });
 addEventListener('hashchange',()=>{const t=location.hash.slice(1);if((t==='cards'||t==='receipts')&&t!==tab)go(t)});
 
