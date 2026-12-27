@@ -38,6 +38,10 @@ header{padding:14px max(16px,4vw) 10px;display:grid;gap:12px;width:100%;max-widt
 #chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1*max(16px,4vw));padding-inline:max(16px,4vw)}
 #chips button{flex:none;background:none;box-shadow:inset 0 0 0 2px var(--chip);border-radius:99px;min-height:44px;padding-inline:14px}
 #chips [aria-pressed=true]{background:var(--ink);color:#fff;box-shadow:none}
+#folders{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1*max(16px,4vw));padding-inline:max(16px,4vw)}
+#folders button{flex:none;padding-inline:14px;max-width:260px}#folders span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#folders [aria-pressed=true]{background:var(--hot);color:var(--on)}
+#folders .quiet{padding-inline:8px}
 </style>
 <header>
   <div class="top"><h1 id="title">Receipts</h1>
@@ -45,6 +49,7 @@ header{padding:14px max(16px,4vw) 10px;display:grid;gap:12px;width:100%;max-widt
     <claude-share></claude-share>
     <button id="gear" type="button" aria-label="Settings and backup"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></div>
   <label class="find"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" type="search" placeholder="Search store, item, order number" aria-label="Search" autocomplete="off"></label>
+  <div id="folders" role="group" aria-label="Folders" hidden></div>
   <div id="chips" role="group" aria-label="Filter"></div>
 </header>
 <style>
@@ -55,6 +60,7 @@ main{overflow-y:auto;padding:6px max(16px,4vw) 28px;width:100%;max-width:1240px;
 .row{width:100%;background:none;border-radius:0;padding:13px 0;display:grid;grid-template-columns:1fr auto;gap:2px 12px;text-align:left;font-weight:400;border-bottom:1.5px dashed var(--line);justify-content:stretch}
 .row:last-child{border:0}.row b{font-weight:800;font-size:17px;overflow-wrap:anywhere}.row .num{font-weight:600}.row>:nth-child(2),.row>:nth-child(4){text-align:right}
 .row .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fo{font-weight:600;color:var(--tagon)}
 .w{grid-column:1/-1;justify-self:start;font-size:14px;font-weight:600;padding:1px 8px;border-radius:6px;background:var(--tag);color:var(--tagon);margin-top:4px}
 .w.old{background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--soft)}
 mark{background:#bfd9f8;color:var(--ink);border-radius:3px}
@@ -111,6 +117,11 @@ label.l{display:grid;gap:4px;font-size:14px;font-weight:600;align-content:start}
 .bc{background:#fff;border-radius:12px;padding:12px;text-align:center}.bc svg{max-width:100%;height:auto}
 dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
 ol{margin:0;padding-left:20px;display:grid;gap:8px}a{color:inherit}
+#drop{position:fixed;inset:0;z-index:8;pointer-events:none;background:#e3eef9e6;color:var(--ink);display:grid;place-items:center;padding:20px}
+#drop p{border:3px dashed var(--hot);border-radius:20px;background:var(--paper);padding:44px 36px;font-size:24px;font-weight:800;text-align:center;line-height:1.2}#drop small{display:block;font-weight:400;margin-top:8px}
+.mouse{display:none}@media(hover:hover) and (pointer:fine){.mouse{display:block}}
+.fr{display:grid;grid-template-columns:1fr auto 44px;gap:8px;align-items:center;margin-bottom:8px}.fr.add{grid-template-columns:1fr auto;margin:0}.fr>button{padding:0;background:none}.fr.add>button{padding:8px 16px;background:var(--hot)}
+.fr input{width:100%;height:46px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:#fff}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:6px 18px;border-radius:12px;display:flex;gap:10px;align-items:center;min-height:48px;width:max-content;max-width:calc(100vw - 32px);z-index:9}
 #toast button{margin-right:-10px;background:none;color:inherit;text-decoration:underline;padding:4px 10px}
 </style>
@@ -136,6 +147,7 @@ const phone=(op,o={})=>window.webkit.messageHandlers.native.postMessage({op,...o
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const ico=d=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const X=ico('<path d="M6 6l12 12M18 6 6 18"/>');
+const dir=d=>d.kind==='card'?'cards/':d.kind==='folder'?'folders/':'receipts/';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const today=()=>iso(new Date());
@@ -176,14 +188,14 @@ const claudeStore=async()=>{
     start(){
       let late=setTimeout(()=>{note('Your saved receipts can’t be reached yet. Still trying.');loaded=true;draw()},10000);
       const seen={};
-      for(const c of['receipts','cards'])db.collection(c).onSnapshot(s=>{
+      for(const c of['receipts','cards','folders'])db.collection(c).onSnapshot(s=>{
         for(const ch of s.docChanges())ch.type==='removed'?items.delete(ch.doc.id):items.set(ch.doc.id,{...ch.doc.data(),id:ch.doc.id});
         if(!s.metadata.fromCache){seen[c]=1;if(seen.receipts&&seen.cards){clearTimeout(late);note('')}}
         if(seen.receipts&&seen.cards||s.size)loaded=true;draw()
       },e=>{clearTimeout(late);loaded=true;note('Saved receipts stopped updating. Close this page and open it again.');draw()})
     },
-    async save(d){await db.doc((d.kind==='card'?'cards/':'receipts/')+d.id).set(JSON.parse(JSON.stringify(d)));items.set(d.id,d)},
-    async remove(d){await db.doc((d.kind==='card'?'cards/':'receipts/')+d.id).delete();items.delete(d.id);for(const f of d.files||[])assets?.delete(f.id).catch(()=>{})},
+    async save(d){await db.doc(dir(d)+d.id).set(JSON.parse(JSON.stringify(d)));items.set(d.id,d)},
+    async remove(d){await db.doc(dir(d)+d.id).delete();items.delete(d.id);for(const f of d.files||[])assets?.delete(f.id).catch(()=>{})},
     async putFile(b,name){if(!assets)throw Error('Photos can’t be saved from this view.');const r=await assets.upload(b);return{id:r.id,type:b.type,name,size:b.size}},
     async dropFile(f){await assets?.delete(f.id)},
     async url(f){return'/_blob/'+f.id},
@@ -217,7 +229,7 @@ const deviceStore=async()=>{
       const far=new Map(tree.map(x=>[x.path,x.sha]));
       for(const t of await all('trash')){const sha=far.get(t.path);if(sha){await gh(enc(t.path),{method:'DELETE',body:{message:'Remove '+t.path.split('/').pop(),sha}});far.delete(t.path)}await del('trash',t.path)}
       const near=new Map((await all('items')).map(x=>[x.path,x]));
-      const want=[...far].filter(([p,s])=>/^(receipts|cards)\/.+\.json$/.test(p)&&near.get(p)?.sha!==s);
+      const want=[...far].filter(([p,s])=>/^(receipts|cards|folders)\/.+\.json$/.test(p)&&near.get(p)?.sha!==s);
       for(let i=0;i<want.length;i+=6)await Promise.all(want.slice(i,i+6).map(async([p,sha])=>{
         let d;try{d=JSON.parse(await(await gh('/git/blobs/'+sha,{raw:1})).text())}catch(e){if(e.status)throw e;return}
         if(!d?.id)return;const l=await get('items',d.id);
@@ -230,7 +242,7 @@ const deviceStore=async()=>{
         const body={message:(l.sha?'Update ':'Add ')+(l.data.store||l.data.name||'item'),content:await b64(new Blob([JSON.stringify(l.data,null,2)]))};if(l.sha)body.sha=l.sha;
         const r=await gh(enc(l.path),{method:'PUT',body}),n=await get('items',l.id);
         if(n){n.sha=r.content.sha;if(n.data.updatedAt===l.data.updatedAt)n.dirty=0;await put('items',n)}}
-      if(!far.has('README.md'))await gh(enc('README.md'),{method:'PUT',body:{message:'Add link to the app',content:await b64(new Blob([`# Receipts and cards\n\n**[Open the app](${NATIVE?NATIVE.site:location.href.split('#')[0]})**\n\nReceipts are in \`receipts/<year>/\`, cards in \`cards/\` and photos in \`files/<year>/\`.\nThe app writes these files. Keep this repository private.\n`]))}});
+      if(!far.has('README.md'))await gh(enc('README.md'),{method:'PUT',body:{message:'Add link to the app',content:await b64(new Blob([`# Receipts and cards\n\n**[Open the app](${NATIVE?NATIVE.site:location.href.split('#')[0]})**\n\nReceipts are in \`receipts/<year>/\`, cards in \`cards/\`, folder names in \`folders/\` and photos in \`files/<year>/\`.\nThe app writes these files. Keep this repository private.\n`]))}});
       saveCfg({last:Date.now(),size:repo.size});set('Synced');
       for(const d of [...items.values()])for(const f of d.files||[])if(!await get('files',f.id))try{await put('files',{...f,blob:await gh(enc(f.path),{raw:1}),dirty:0})}catch(e){if(e.status!==404)throw e}
       return true;
@@ -240,7 +252,7 @@ const deviceStore=async()=>{
   addEventListener('online',kick);addEventListener('visibilitychange',()=>document.hidden||kick());
   return{kind:'device',canFile:true,sync,on,get status(){return status},
     async start(){for(const l of await all('items'))items.set(l.id,l.data);loaded=true;draw();state();kick()},
-    async save(d){const o=await get('items',d.id);await put('items',{id:d.id,path:o?.path||(d.kind==='card'?`cards/${slug(d.name)}-${d.id}.json`:`receipts/${(d.date||today()).slice(0,4)}/${d.date||today()}-${slug(d.store)}-${d.id}.json`),sha:o?.sha||null,dirty:1,data:d});items.set(d.id,d);kick()},
+    async save(d){const o=await get('items',d.id);await put('items',{id:d.id,path:o?.path||(d.kind==='folder'?`folders/${d.id}.json`:d.kind==='card'?`cards/${slug(d.name)}-${d.id}.json`:`receipts/${(d.date||today()).slice(0,4)}/${d.date||today()}-${slug(d.store)}-${d.id}.json`),sha:o?.sha||null,dirty:1,data:d});items.set(d.id,d);kick()},
     async remove(d){const o=await get('items',d.id);await del('items',d.id);items.delete(d.id);if(o?.sha)await put('trash',{path:o.path});for(const f of d.files||[]){const x=await get('files',f.id);if(!x||!x.dirty)await put('trash',{path:f.path});await del('files',f.id)}kick()},
     async putFile(b,name){const id=uid(),f={id,type:b.type,name,size:b.size,path:`files/${new Date().getFullYear()}/${id}.${ext(b.type)}`};await put('files',{...f,blob:b,dirty:1});return f},
     async dropFile(f){const x=await get('files',f.id);if(!x?.dirty)await put('trash',{path:f.path});await del('files',f.id);kick()},
@@ -351,6 +363,28 @@ function parseText(text){
 /*END*/
 const cats=()=>[...new Set([...CATS,...[...items.values()].filter(d=>d.kind!=='card').map(d=>d.category).filter(Boolean)])];
 
+/* ---------- folders: who a receipt belongs to, such as a business or personal ---------- */
+let inFolder='';   // '' all, '-' not in a folder, or a folder id
+const isReceipt=d=>d.kind!=='card'&&d.kind!=='folder';
+const folders=()=>[...items.values()].filter(d=>d.kind==='folder'&&!gone.has(d.id)).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+const folderOf=d=>{const f=d.folder&&items.get(d.folder);return f?.kind==='folder'&&!gone.has(f.id)?f:null};
+const sameName=(n,not)=>folders().find(f=>f.id!==not&&f.name.toLowerCase()===n.toLowerCase());
+const tidy=n=>n.replace(/\s+/g,' ').trim().slice(0,40);
+const makeFolder=async name=>{const old=sameName(name);if(old)return old;const f={...fresh('folder'),name,updatedAt:Date.now()};await store.save(f);return f};
+const FOLD='<path d="M3 6h6l2 3h10v10H3z"/>';
+function folderSheet(forId=''){
+  const n={};for(const d of items.values())if(isReceipt(d)&&!gone.has(d.id)&&d.folder)n[d.folder]=(n[d.folder]||0)+1;const fs=folders();
+  open(bar('Folders')+`<div class="scr"><p>Use a folder for each business, and one for personal. A receipt can be in one folder.</p>
+  <form id="ff" class="fr add" data-for="${esc(forId)}"><input id="fn" maxlength="40" autocomplete="off" aria-label="New folder name" placeholder="New folder name"><button class="go">Add folder</button></form>
+  ${fs.length?`<div><h3 style="margin-bottom:8px">Your folders</h3>${fs.map(f=>`<div class="fr"><input data-fn="${esc(f.id)}" maxlength="40" autocomplete="off" aria-label="Folder name" value="${esc(f.name)}"><small>${many(n[f.id]||0,'receipt')}</small><button type="button" data-fd="${esc(f.id)}" aria-label="Delete folder ${esc(f.name)}">${X}</button></div>`).join('')}<small>Change a name by typing over it. Deleting a folder keeps its receipts.</small></div>`:''}</div>
+  <div class="foot"><button type="button" class="go" data-a="close">Done</button></div>`);
+  $('#ff').onsubmit=async e=>{e.preventDefault();const name=tidy($('#fn').value);if(!name)return say('Type a name for the folder first.');if(sameName(name))return say('You already have a folder with that name.');
+    try{const f=await makeFolder(name);if(forId)await fileIn(forId,f.id);draw();if(forId)detail(forId);else{folderSheet();$('#fn').focus()}say(forId?'Moved to '+name:'Folder added')}catch(x){say('Not saved. '+(x.message||'Try again.'),null,null,7000)}}}
+const fileIn=(id,folder)=>store.save({...items.get(id),folder,updatedAt:Date.now()});
+function renames(){for(const i of B.querySelectorAll('[data-fn]')){const f=items.get(i.dataset.fn),name=tidy(i.value);if(!f||gone.has(f.id)||name===f.name)continue;
+  if(!name||sameName(name,f.id)){i.value=f.name;say(name?'You already have a folder with that name.':'A folder needs a name.');continue}
+  const o={...f,name,updatedAt:Date.now()};items.set(f.id,o);store.save(o).then(()=>say('Folder renamed'),x=>{items.set(f.id,f);draw();say('Not saved. '+(x.message||'Try again.'),null,null,7000)});draw()}}
+
 /* ---------- list ---------- */
 const hay=new WeakMap();
 const text=d=>{let h=hay.get(d);if(!h){h=(d.kind==='card'?[d.name,d.type,d.number,String(d.number||'').replace(/\W/g,''),d.holder,d.phone,d.notes]:[d.store,d.category,(d.items||[]).map(i=>i.name).join(' '),d.orderNo,d.payment,d.notes,d.warrantyNote,d.total,d.date,nice(d.date),day(d.date)?.toLocaleDateString(undefined,{month:'long'}),d.text]).filter(x=>x!=null).join(' \n ').toLowerCase();hay.set(d,h)}return h};
@@ -360,21 +394,27 @@ const COL=['#1b5fc1','#12263f','#0b6b74','#4a4fb5','#3b5b7a','#0d5a94'];
 const colour=d=>COL[[...(d.name||'')].reduce((a,c)=>a+c.charCodeAt(0),0)%COL.length];
 const group=n=>/\s|-/.test(n||'')?n:String(n||'').replace(/(.{4})(?=.)/g,'$1 ');
 function draw(){
-  const card=tab==='cards',mine=[...items.values()].filter(d=>(d.kind==='card')===card&&!gone.has(d.id));
+  const card=tab==='cards',all=[...items.values()].filter(d=>(card?d.kind==='card':isReceipt(d))&&!gone.has(d.id)),fs=card?[]:folders();
+  if(inFolder&&(inFolder==='-'?!fs.length:!fs.some(f=>f.id===inFolder)))inFolder='';
+  const mine=card||!inFolder?all:all.filter(d=>(folderOf(d)?.id||'-')===inFolder);
   $('#title').textContent=card?'Cards':'Receipts';$('#add span').textContent=card?'Add card':'Add receipt';
   $('#q').placeholder=card?'Search cards':'Search store, item, order number';
   for(const t of['receipts','cards'])t===tab?$('#tab-'+t).setAttribute('aria-current','page'):$('#tab-'+t).removeAttribute('aria-current');
+  const fc={};if(!card)for(const d of all){const k=folderOf(d)?.id||'-';fc[k]=(fc[k]||0)+1}
+  $('#folders').hidden=card||!loaded||!all.length&&!fs.length;
+  $('#folders').innerHTML=(fs.length?[['','All folders',all.length],...fs.map(f=>[f.id,f.name,fc[f.id]||0]),...(fc['-']?[['-','No folder',fc['-']]]:[])].map(([k,l,n])=>`<button type="button" data-k="${esc(k)}" aria-pressed="${k===inFolder}">${k&&k!=='-'?ico(FOLD):''}<span>${esc(l)}</span> ${n}</button>`).join(''):'')+`<button type="button" class="quiet" data-edit>${fs.length?'Edit folders':ico(FOLD)+'Add folders'}</button>`;
   const cnt={};for(const d of mine){const c=card?d.type:d.category;if(c)cnt[c]=(cnt[c]||0)+1}
   const live=mine.filter(d=>daysTo(d.warrantyUntil)>=0&&d.warrantyUntil).length;
   const chips=[['all','All '+mine.length]];if(live)chips.push(['warranty','Under warranty '+live]);for(const c of Object.keys(cnt).sort())chips.push(['c:'+c,c+' '+cnt[c]]);
   if(!chips.some(c=>c[0]===filter))filter='all';
-  $('#chips').hidden=mine.length<2;$('#chips').innerHTML=chips.map(([k,l])=>`<button type="button" data-k="${esc(k)}" aria-pressed="${k===filter}">${esc(l)}</button>`).join('');
+  $('#chips').hidden=all.length<2;$('#chips').innerHTML=chips.map(([k,l])=>`<button type="button" data-k="${esc(k)}" aria-pressed="${k===filter}">${esc(l)}</button>`).join('');
   const ws=$('#q').value.toLowerCase().split(/\s+/).filter(Boolean);
-  let r=mine.filter(d=>(filter==='all'||(filter==='warranty'?daysTo(d.warrantyUntil)>=0&&d.warrantyUntil:(card?d.type:d.category)===filter.slice(2)))&&ws.every(w=>text(d).includes(w)));
+  let r=mine.filter(d=>(filter==='all'||(filter==='warranty'?daysTo(d.warrantyUntil)>=0&&d.warrantyUntil:(card?d.type:d.category)===filter.slice(2)))&&ws.every(w=>text(d).includes(w)||!card&&folderOf(d)?.name.toLowerCase().includes(w)));
   const L=$('#list');L.className=card?'cards':'';
   if(!loaded){L.innerHTML='<p>Opening your wallet…</p>';return}
-  if(!mine.length){L.className='';L.innerHTML=card?`<div class="empty"><div class="card" style="--c:#1b5fc1" aria-hidden="true"><b>Library card</b><span class="num">2 1234 5678 9012</span></div><div class="stack"><h2>Leave the cards at home</h2><p>Photograph a library, breakdown cover or loyalty card. Its number is kept large enough to read out, with a barcode to scan where the number supports one.</p><p class="s">Not for bank or credit cards. The card on this screen is an example.</p></div></div>`
-    :`<div class="empty"><div class="slip m" aria-hidden="true"><div style="text-align:center;font-weight:600;font-size:18px">Corner Hardware</div><div style="text-align:center;padding-bottom:10px">12 Mar</div><div class="ln"><span>Cordless drill</span><span>189.00</span></div><div class="ln"><span>Screws, 200 pack</span><span>12.50</span></div><div class="ln tot"><span>Total</span><span>201.50</span></div><p style="margin-top:12px;background:var(--tag);color:var(--tagon);padding:4px 8px">2 year warranty on tools</p></div><div class="stack"><h2>Start with the receipt nearest to you</h2><p>Take a photo, or add a PDF, screenshot or email text. The store, items, total and warranty are filled in, and you correct anything that’s wrong before saving.</p><p class="s">The receipt on this screen is an example.</p></div></div>`;return}
+  if(!all.length){L.className='';L.innerHTML=card?`<div class="empty"><div class="card" style="--c:#1b5fc1" aria-hidden="true"><b>Library card</b><span class="num">2 1234 5678 9012</span></div><div class="stack"><h2>Leave the cards at home</h2><p>Photograph a library, breakdown cover or loyalty card. Its number is kept large enough to read out, with a barcode to scan where the number supports one.</p><p class="s">Not for bank or credit cards. The card on this screen is an example.</p></div></div>`
+    :`<div class="empty"><div class="slip m" aria-hidden="true"><div style="text-align:center;font-weight:600;font-size:18px">Corner Hardware</div><div style="text-align:center;padding-bottom:10px">12 Mar</div><div class="ln"><span>Cordless drill</span><span>189.00</span></div><div class="ln"><span>Screws, 200 pack</span><span>12.50</span></div><div class="ln tot"><span>Total</span><span>201.50</span></div><p style="margin-top:12px;background:var(--tag);color:var(--tagon);padding:4px 8px">2 year warranty on tools</p></div><div class="stack"><h2>Start with the receipt nearest to you</h2><p>Take a photo, or add a PDF, screenshot or email text. The store, items, total and warranty are filled in, and you correct anything that’s wrong before saving.</p><p class="mouse">On a computer, drag the file onto this page.</p><p class="s">The receipt on this screen is an example.</p></div></div>`;return}
+  if(!r.length&&inFolder&&!mine.length){L.innerHTML='<div class="stack"><h2>This folder is empty</h2><p>Add a receipt now and it goes in this folder. To move one here, open it and change its folder.</p></div>';return}
   if(!r.length){L.innerHTML=`<div class="stack"><h2>Nothing matches</h2><p>No ${card?'card':'receipt'} has ${ws.length?'“'+esc($('#q').value.trim())+'”':'that filter'}.</p><button type="button" data-clear>Clear search</button></div>`;return}
   if(card){r.sort((a,b)=>(a.name||'').localeCompare(b.name||''));L.innerHTML=r.map(d=>`<button type="button" class="card" data-id="${esc(d.id)}" style="--c:${colour(d)}"><span><b>${esc(d.name||'Card')}</b><br>${esc(d.type)}</span><span class="num">${esc(group(d.number))}</span></button>`).join('');return}
   const w=filter==='warranty';r.sort((a,b)=>w?a.warrantyUntil.localeCompare(b.warrantyUntil):(b.date||'').localeCompare(a.date||'')||b.createdAt-a.createdAt);
@@ -382,28 +422,38 @@ function draw(){
   for(const d of r){const k=w?(daysTo(d.warrantyUntil)<=60?'Ending within 60 days':'Covered for longer'):day(d.date)?.toLocaleDateString(undefined,{month:'long',year:'numeric'})||'No date';(g.get(k)||g.set(k,[]).get(k)).push(d)}
   L.innerHTML=[...g].map(([k,v])=>{const cs=new Set(v.map(d=>d.currency)),sum=cs.size===1&&!w?money(v.reduce((a,d)=>a+(d.total||0),0),[...cs][0]):'';
     return`<section class="month"><div><h3>${esc(k)}</h3><span class="num s" style="color:var(--ink)">${esc(sum)}</span></div><div class="slip">${v.map(d=>{const its=(d.items||[]).map(i=>i.name).filter(Boolean),f=ws.length?its.filter(n=>ws.some(x=>n.toLowerCase().includes(x))):[],t=wtext(d);
-      return`<button type="button" class="row" data-id="${esc(d.id)}"><b>${hit(d.store||'Unnamed store',ws)}</b><span class="num">${esc(money(d.total,d.currency))}</span><span class="s">${hit((f.length?f:its).join(', ')||d.category||'',ws)}</span><span class="s">${esc(day(d.date)?.toLocaleDateString(undefined,{day:'numeric',month:'short'})||'')}</span>${t&&(daysTo(d.warrantyUntil)>=0||w)?`<span class="w">${esc(t)}</span>`:''}</button>`}).join('')}</div></section>`}).join('')+(more>0?`<button type="button" data-more>Show ${more} more</button>`:'');
+      return`<button type="button" class="row" data-id="${esc(d.id)}"><b>${hit(d.store||'Unnamed store',ws)}</b><span class="num">${esc(money(d.total,d.currency))}</span><span class="s">${!inFolder&&folderOf(d)?`<span class="fo">${hit(folderOf(d).name,ws)}</span> · `:''}${hit((f.length?f:its).join(', ')||d.category||'',ws)}</span><span class="s">${esc(day(d.date)?.toLocaleDateString(undefined,{day:'numeric',month:'short'})||'')}</span>${t&&(daysTo(d.warrantyUntil)>=0||w)?`<span class="w">${esc(t)}</span>`:''}</button>`}).join('')}</div></section>`}).join('')+(more>0?`<button type="button" data-more>Show ${more} more</button>`:'');
 }
 
 /* ---------- sheet ---------- */
 const S=$('#sheet'),B=$('#body');let view=null,draft=null,ctl=null;
 const open=(html,menu)=>{$('#toast')?.remove();S.className=menu?'menu':'';B.innerHTML=html;S.setAttribute('aria-label',B.querySelector('h2')?.textContent||'');if(!S.open)S.showModal();B.querySelector('.scr')?.scrollTo(0,0)};
-const close=()=>{ctl?.abort();draft=view=null;S.close();B.innerHTML=''};
+const close=()=>{renames();ctl?.abort();draft=view=null;S.close();B.innerHTML=''};
 const bar=(t,back)=>`<div class="bar"><h2>${esc(t)}</h2><button type="button" data-a="${back||'close'}" aria-label="Close">${X}</button></div>`;
-const addMenu=()=>{const c=tab==='cards';open(bar(c?'Add a card':'Add a receipt')+`<div class="scr opts"><button type="button" class="go" data-a="cam">${ico('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>')}Take a photo</button><button type="button" data-a="pick">${ico('<path d="M14 3H6v18h12V7zM14 3v4h4"/>')}${c?'Choose a photo':'Choose a photo, screenshot or PDF'}</button>${c?'':`<button type="button" data-a="paste">${ico('<path d="M4 6h16v12H4zM4 7l8 6 8-6"/>')}Paste an email or online receipt</button>`}<button type="button" data-a="blank">${ico('<path d="M4 20h4L19 9l-4-4L4 16z"/>')}Type it in</button></div>`,true)};
-const fresh=k=>k==='card'?{kind:'card',id:uid(),createdAt:Date.now(),name:'',type:'Other',number:'',holder:'',expires:'',phone:'',barcode:'',notes:'',files:[]}
-  :{kind:'receipt',id:uid(),createdAt:Date.now(),store:'',date:'',total:null,currency:cur(),category:'Other',items:[],orderNo:'',payment:'',warrantyMonths:null,warrantyUntil:'',warrantyNote:'',returnBy:'',notes:'',text:'',files:[]};
-const start=()=>{draft=fresh(tab==='cards'?'card':'receipt');draft.$new=true;draft.$blobs=[];draft.$un=[]};
-const canRead=()=>HOSTED?!!ai:true;
-async function take(files){
+const addMenu=()=>{const c=tab==='cards';open(bar(c?'Add a card':'Add a receipt')+`<div class="scr opts"><button type="button" class="go" data-a="cam">${ico('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>')}Take a photo</button><button type="button" data-a="pick">${ico('<path d="M14 3H6v18h12V7zM14 3v4h4"/>')}${c?'Choose a photo':'Choose a photo, screenshot or PDF'}</button>${c?'':`<button type="button" data-a="paste">${ico('<path d="M4 6h16v12H4zM4 7l8 6 8-6"/>')}Paste an email or online receipt</button>`}<button type="button" data-a="blank">${ico('<path d="M4 20h4L19 9l-4-4L4 16z"/>')}Type it in</button><small class="mouse">You can also drag a file from your computer onto this page.</small></div>`,true)};
+const fresh=k=>k==='folder'?{kind:'folder',id:uid(),createdAt:Date.now(),name:''}:k==='card'?{kind:'card',id:uid(),createdAt:Date.now(),name:'',type:'Other',number:'',holder:'',expires:'',phone:'',barcode:'',notes:'',files:[]}
+  :{kind:'receipt',id:uid(),createdAt:Date.now(),store:'',date:'',total:null,currency:cur(),category:'Other',folder:'',items:[],orderNo:'',payment:'',warrantyMonths:null,warrantyUntil:'',warrantyNote:'',returnBy:'',notes:'',text:'',files:[]};
+const start=()=>{draft=fresh(tab==='cards'?'card':'receipt');draft.$new=true;if(draft.kind==='receipt'&&inFolder!=='-')draft.folder=inFolder;draft.$blobs=[];draft.$un=[]};
+let held=[],queue=[],queued=0;   // files waiting for a choice, and receipts still to check
+const nextFile=()=>{const f=queue.shift();start();draft.$pos=`${queued-queue.length} of ${queued}`;return take([f],true)};
+const left=()=>{close();open(bar(queue.length===1?'1 receipt left':queue.length+' receipts left')+`<div class="scr opts"><button type="button" class="go" data-a="next">Check the next one</button><button type="button" data-a="stop">Stop here and leave ${queue.length===1?'it':'them'} out</button></div>`,true)};
+const quit=()=>{if(draft&&queue.length)return left();queue=[];held=[];close()};
+function bring(files){
   files=[...files];if(!files.length)return;
-  const adding=!!draft;if(!adding)start();const d=draft,pics=[];let txt='';
+  if(draft)return B.querySelector('[data-a=save]:enabled')?take(files):say('Wait until this one has been read, then add the file.');
+  if(queue.length){queue.push(...files);queued+=files.length;return left()}
+  held.push(...files);if(held.length===1||tab==='cards'){const f=held;held=[];return take(f)}
+  const n=held.length;open(bar(n+' files')+`<div class="scr opts"><button type="button" class="go" data-a="apart">${n} separate receipts</button><button type="button" data-a="together">One receipt with ${n} pages or photos</button></div>`,true)}
+const canRead=()=>HOSTED?!!ai:true;
+async function take(files,first){
+  files=[...files];if(!files.length)return;
+  const adding=!!draft&&!first;if(!adding&&!first)start();const d=draft,pics=[];let txt='';
   open(bar('Opening…')+'<div class="scr"><p>Preparing your file.</p></div>');
   try{for(const f of files){
     if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){const p=await readPdf(f);txt+=p.text;pics.push(...p.pics);if(f.size>30e6)throw Error('That PDF is over 30 MB.');d.$blobs.push({b:new Blob([f],{type:'application/pdf'}),name:f.name});if(p.pics[0])d.$blobs.push({b:p.pics[0],name:'Page 1'})}
     else if(/^text\/|\.eml$|message\/rfc822/i.test(f.type+f.name)){let t=await f.text();if(/<\w+[^>]*>/.test(t)){const o=new DOMParser().parseFromString(t,'text/html');o.querySelectorAll('style,script').forEach(e=>e.remove());o.querySelectorAll('br,p,div,tr,li').forEach(e=>e.append('\n'));t=o.body.textContent}txt+=t.replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n')}
     else{const s=await shrink(f);pics.push(s);d.$blobs.push({b:s,name:f.name||'Photo'})}}
-  }catch(e){if(draft!==d)return;say(e.message||'That file could not be opened.');if(adding)form();else{close();addMenu()}return}
+  }catch(e){if(draft!==d)return;if(adding)await form();else if(queue.length)left();else{close();addMenu()}say(e.message||'That file could not be opened.',null,null,7000);return}
   if(draft!==d)return;for(const x of d.$blobs)x.u??=URL.createObjectURL(x.b);
   if(adding&&(d.store||d.name||d.total))return form();
   read(d,pics,txt)}
@@ -426,6 +476,8 @@ async function read(d,pics,txt){
   d.$un=Array.isArray(r.unsure)?r.unsure.map(String):[];
   d.$msg=how||!d.$un.length?'Filled in from your '+(pics.length?'photo':'text')+'. Check it, then save.'+(d.$un.length?' Yellow fields were hard to read.':''):'Read on this device. Check every field, especially the yellow ones.';form()}
 const fld=(k,l,o={})=>{const v=draft[k],un=draft.$un?.includes(k)?' un':'';return`<label class="l ${o.c||''}${un}" for="f-${k}">${l}${o.area?`<textarea id="f-${k}" data-f="${k}" rows="3">${esc(v)}</textarea>`:o.sel?`<select id="f-${k}" data-f="${k}">${o.sel.map(x=>{const[a,b]=Array.isArray(x)?x:[x,x];return`<option value="${esc(a)}"${String(v??'')===String(a)?' selected':''}>${esc(b)}</option>`}).join('')}</select>`:`<input id="f-${k}" data-f="${k}" type="${o.type||'text'}" ${o.type==='date'?'':'autocomplete="off"'} ${o.mode?`inputmode="${o.mode}"`:''} value="${esc(v)}">`}</label>`};
+const folderOpts=()=>[['','No folder'],...folders().map(f=>[f.id,f.name]),['+','New folder…']];
+const newFolderBox=v=>`<label class="l" for="f-nf">New folder<input id="f-nf" data-nf maxlength="40" autocomplete="off" placeholder="Such as a business name" value="${esc(v)}"></label>`;
 const itemRows=()=>draft.items.map((i,n)=>`<div class="it"><input id="n${n}" aria-label="Item ${n+1} name" data-i="${n}" data-k="name" value="${esc(i.name)}" placeholder="Item"><input id="q${n}" aria-label="Quantity" inputmode="decimal" data-i="${n}" data-k="qty" value="${esc(i.qty)}"><input id="p${n}" class="num" aria-label="Price" inputmode="decimal" data-i="${n}" data-k="price" value="${i.price==null?'':esc(i.price.toFixed?.(2)??i.price)}" placeholder="0.00"><button type="button" data-rm="${n}" aria-label="Remove item ${n+1}">${X}</button></div>`).join('');
 const WM=[['','None'],[3,'3 months'],[6,'6 months'],[12,'1 year'],[24,'2 years'],[36,'3 years'],[60,'5 years'],[84,'7 years'],[120,'10 years']];
 async function form(){
@@ -435,26 +487,28 @@ async function form(){
   if(draft!==d)return;
   const dup=!card&&d.$new&&d.total!=null&&[...items.values()].find(x=>x.id!==d.id&&x.date===d.date&&x.total===d.total&&(x.store||'').toLowerCase()===d.store.toLowerCase());
   const wm=d.warrantyMonths&&!WM.some(w=>w[0]===d.warrantyMonths)?[...WM,[d.warrantyMonths,d.warrantyMonths+' months']]:WM;
-  open(bar(d.$new?(card?'Check the card':'Check the receipt'):(card?'Edit card':'Edit receipt'))+`<div class="scr">
+  open(bar(d.$pos?'Check receipt '+d.$pos:d.$new?(card?'Check the card':'Check the receipt'):(card?'Edit card':'Edit receipt'))+`<div class="scr">
   ${d.$bank?`<p class="box"><b>This looks like a bank card.</b> Don’t keep payment cards here. Close this without saving.</p>`:d.$msg?`<p class="box plain" role="status">${esc(d.$msg)}</p>`:''}
   ${dup?`<p class="box">You already have a receipt from ${esc(dup.store)} on this date for the same amount.</p>`:''}
   ${ph.length?`<div class="ph">${ph.join('')}</div><small>Tap a photo to remove it.</small>`:''}
   <div class="f">${card?fld('name','Card name')+fld('number','Card number',{c:'num'})+fld('type','Kind',{sel:CTYPES,c:'h'})+fld('expires','Expires',{type:'date',c:'h'})+fld('holder','Name on card',{c:'h'})+fld('phone','Help number',{type:'tel',c:'h'})+fld('barcode','Barcode to show',{sel:[['','None'],['CODE128','Code 128 (most cards)'],['codabar','Codabar (many libraries)'],['CODE39','Code 39'],['EAN13','EAN-13 (13 digits)']]})+fld('notes','Notes',{area:1})
   :fld('store','Store')+fld('date','Date bought',{type:'date',c:'h'})+fld('category','Category',{sel:[...cats(),...(cats().includes(d.category)?[]:[d.category]),['+','New category…']],c:'h'})+fld('total','Total',{c:'h num',mode:'decimal'})+fld('currency','Currency',{sel:[...new Set([d.currency,cur(),...Object.values(REG)])],c:'h'})
+  +(d.$nf!=null?newFolderBox(d.$nf):fld('folder','Folder',{sel:folderOpts()}))
   +`<div><h3 style="margin-bottom:6px">Items</h3><div id="its">${itemRows()}</div><button type="button" data-a="item">Add item</button></div>`
   +fld('warrantyMonths','Warranty',{sel:wm,c:'h'})+fld('warrantyUntil','Covered until',{type:'date',c:'h'})+fld('warrantyNote','Warranty details')+fld('returnBy','Return by',{type:'date',c:'h'})+fld('orderNo','Order or receipt no.',{c:'h'})+fld('payment','Paid with')+fld('notes','Notes',{area:1})}</div></div>
-  <div class="foot"><button type="button" class="go" data-a="save">Save</button><button type="button" data-a="cam">Add photo</button></div>`)}
+  <div class="foot"><button type="button" class="go" data-a="save">${queue.length?'Save and check next':'Save'}</button><button type="button" data-a="cam">Add photo</button></div>`)}
 async function save(btn){
   const d=draft;if(!d)return;
   if(d.kind==='card'?!d.name&&!d.number:!d.store&&d.total==null&&!d.items.length){say(d.kind==='card'?'Give the card a name or number first.':'Add a store, an item or a total first.');return}
   if(d.kind==='card'&&!d.$ok&&/^(3[47]|4|5[1-5])\d{12,17}$/.test(d.number.replace(/\W/g,''))){d.$ok=1;d.$msg='That number has the pattern of a payment card. Don’t store bank cards here. If it isn’t one, press Save again.';form();return}
   btn.disabled=true;btn.textContent='Saving…';
   try{while(d.$blobs.length){const x=d.$blobs[0];d.files.push(await store.putFile(x.b,x.name));d.$blobs.shift()}
+    if(d.$nf!=null){const n=tidy(d.$nf);d.folder=n?(await makeFolder(n)).id:'';delete d.$nf}
     const o={};for(const k in d)if(k[0]!=='$')o[k]=d[k];
     if(o.kind==='receipt'){o.total=num(o.total);o.items=o.items.filter(i=>i.name||i.price!=null).map(i=>({name:i.name,qty:num(i.qty)||1,price:num(i.price)}))}
     o.updatedAt=Date.now();await store.save(o);for(const f of d.$drop||[])store.dropFile(f).catch(()=>{});
-    draft=null;tab=o.kind==='card'?'cards':'receipts';draw();detail(o.id);say('Saved')
-  }catch(e){btn.disabled=false;btn.textContent='Save';say(e.code==='quota_exceeded'?'Storage here is full. Download a backup, then move to the GitHub version.':'Not saved. '+(e.message||'Try again.'),null,null,7000)}}
+    draft=null;tab=o.kind==='card'?'cards':'receipts';draw();if(queue.length)return nextFile();detail(o.id);say('Saved')
+  }catch(e){btn.disabled=false;btn.textContent=queue.length?'Save and check next':'Save';say(e.code==='quota_exceeded'?'Storage here is full. Download a backup, then move to the GitHub version.':'Not saved. '+(e.message||'Try again.'),null,null,7000)}}
 async function detail(id){
   const d=items.get(id);if(!d)return close();view=id;draft=null;const card=d.kind==='card',ph=[],n=daysTo(d.warrantyUntil);
   const foot=`<div class="foot"><button type="button" class="go" data-a="edit">Edit</button>${card&&d.number?'<button type="button" data-a="copy">Copy number</button>':''}<button type="button" data-a="del">Delete</button></div>`;
@@ -464,22 +518,24 @@ async function detail(id){
    `${d.number?`<p class="no num">${esc(group(d.number))}</p>`:''}<div id="bc"></div><div id="pics"></div><dl>${row('Kind',d.type)+row('Name',d.holder)+row('Expires',nice(d.expires))+row('Help number',d.phone)+row('Notes',d.notes)}</dl>`
   :`<div class="m">${(d.items||[]).map(i=>`<div class="ln"><span>${esc(i.name)}${i.qty>1?' × '+esc(i.qty):''}</span><span>${i.price==null?'':esc(money(i.price,d.currency))}</span></div>`).join('')}<div class="ln tot"><span>Total</span><span>${esc(money(d.total,d.currency))||'Not recorded'}</span></div></div>
    ${n!=null?`<div class="box${n<0?' plain':''}"><b>${esc(wtext(d))}</b><br>${n<0?'':'Until '+esc(nice(d.warrantyUntil))+'. '}${esc(d.warrantyNote)}${n<0?'':bg}</div>`:d.warrantyNote?`<div class="box plain">${esc(d.warrantyNote)}</div>`:''}
+   <label class="l" for="mv">Folder<select id="mv">${folderOpts().map(([a,b])=>`<option value="${esc(a)}"${a===(folderOf(d)?.id||'')?' selected':''}>${esc(b)}</option>`).join('')}</select></label>
    <dl>${row('Bought',nice(d.date))+row('Category',d.category)+row('Return by',nice(d.returnBy))+row('Order no.',d.orderNo)+row('Paid with',d.payment)+row('Notes',d.notes)}</dl><div id="pics" style="display:grid;gap:12px"></div>${d.text&&!d.files?.length?`<details><summary>Original text</summary><pre class="m" style="white-space:pre-wrap;font-size:14px">${esc(d.text)}</pre></details>`:''}`}</div>${foot}`);
   if(card&&d.number&&d.barcode)try{await lib('bar');if(view!==id)return;const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),raw=d.number.replace(/\s/g,'');let ok=true;JsBarcode(s,d.barcode==='codabar'&&!/^[A-D]/i.test(raw)?'A'+raw+'A':raw,{format:d.barcode,displayValue:false,height:90,width:2,margin:8,valid:v=>ok=v});if(ok){const b=document.createElement('div');b.className='bc';b.append(s);$('#bc').append(b)}else $('#bc').innerHTML='<p class="s">This number doesn’t fit that barcode type. Edit the card to pick another.</p>'}catch{}
   for(const f of d.files||[])try{const u=await store.url(f);if(view!==id)return;if(/^image/.test(f.type)){const i=new Image;i.className='big';i.alt=card?'Photo of the card':'Photo of the receipt';i.src=u;$('#pics').append(i)}else{const a=document.createElement('a');a.className='btn';a.href=u;a.target='_blank';a.rel='noopener';a.textContent='Open '+(f.name||'original PDF');if(NATIVE)a.onclick=async e=>{e.preventDefault();phone('share',{name:f.name||'receipt.pdf',data:await b64(await store.blob(f))}).catch(()=>say('That file could not be opened.'))};$('#pics').append(a)}}catch{if(view===id)$('#pics').insertAdjacentHTML('beforeend','<p class="s">A photo hasn’t been downloaded to this phone yet. Connect to the internet to see it.</p>')}
 }
-function removeItem(id){const d=items.get(id);gone.add(id);close();draw();let undone=false;say('Deleted','Undo',()=>{undone=true;gone.delete(id);draw()},6000);
+function removeItem(id,done='Deleted'){const d=items.get(id);gone.add(id);close();draw();let undone=false;say(done,'Undo',()=>{undone=true;gone.delete(id);draw()},6000);
   setTimeout(async()=>{if(undone)return;try{await store.remove(d)}catch{say('That could not be deleted. It is still here.')}gone.delete(id);draw()},6000)}
 
 /* ---------- settings, backup ---------- */
 async function settings(msg){
-  const n=[...items.values()],r=n.filter(d=>d.kind!=='card').length,dev=store?.kind==='device',mb=(cfg.size||0)/1024,p=dev?await store.pending():0;
+  const n=[...items.values()],r=n.filter(isReceipt).length,k=n.filter(d=>d.kind==='card').length,dev=store?.kind==='device',mb=(cfg.size||0)/1024,p=dev?await store.pending():0;
   open(bar('Settings')+`<div class="scr">${msg?`<p class="box" role="status">${esc(msg)}</p>`:''}
-  ${dev?`<section class="stack" style="justify-items:stretch"><h2>GitHub backup</h2>${store.on()?`<p>${many(r,'receipt')} and ${many(n.length-r,'card')} are on this device${p?`; ${p} not yet uploaded`:cfg.last?' and in GitHub':''}. ${cfg.last?'Last synced '+esc(new Date(cfg.last).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}))+'.':''}</p>${cfg.err&&store.status!=='Synced'?`<p class="s" style="color:var(--bad)">${esc(cfg.err)}</p>`:''}
+  ${dev?`<section class="stack" style="justify-items:stretch"><h2>GitHub backup</h2>${store.on()?`<p>${many(r,'receipt')} and ${many(k,'card')} are on this device${p?`; ${p} not yet uploaded`:cfg.last?' and in GitHub':''}. ${cfg.last?'Last synced '+esc(new Date(cfg.last).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}))+'.':''}</p>${cfg.err&&store.status!=='Synced'?`<p class="s" style="color:var(--bad)">${esc(cfg.err)}</p>`:''}
     ${cfg.last?`<div class="box plain"><b>${mb<1?'Under 1 MB':mb.toFixed(1)+' MB'} of about 10 GB used</b><div class="bg"><i style="background:var(--ink);width:${Math.max(.5,mb/10240*100)}%"></i></div></div>`:''}<button type="button" class="go" data-a="sync">Sync now</button>`
     :'<p>Log in to sync.</p>'}
     <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-a="relog">Change password or key</button><button type="button" data-a="out">Log out</button></div></section>`
-  :`<section class="stack"><h2>Where this is kept</h2><p>${many(r,'receipt')} and ${many(n.length-r,'card')} are saved with this page in your Claude account, on every device where you sign in. This page can’t reach GitHub; the web app with its own login does that. Move across any time with a backup file.</p></section>`}
+  :`<section class="stack"><h2>Where this is kept</h2><p>${many(r,'receipt')} and ${many(k,'card')} are saved with this page in your Claude account, on every device where you sign in. This page can’t reach GitHub; the web app with its own login does that. Move across any time with a backup file.</p></section>`}
+  <section class="stack" style="justify-items:stretch"><h2>Folders</h2><p>Keep each business and your personal receipts apart.</p><button type="button" data-a="folders">Edit folders</button></section>
   <section class="stack" style="justify-items:stretch"><h2>Backup file</h2><p>One file with every receipt, card and photo.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-a="export">Download backup</button><button type="button" data-a="import">Add from backup</button></div></section>
   <section class="stack" style="justify-items:stretch"><h2>Usual currency</h2><label class="l" for="ccy">Used when a receipt doesn’t say<select id="ccy">${[...new Set(Object.values(REG))].map(c=>`<option${c===cur()?' selected':''}>${c}</option>`).join('')}</select></label></section></div>`)}
 async function backup(b){b.disabled=true;b.textContent='Collecting…';const out=[];let miss=0;
@@ -489,33 +545,47 @@ async function backup(b){b.disabled=true;b.textContent='Collecting…';const out
   try{if(HOSTED){const dl=await claude.use('downloads');if(!dl)return say('Downloads aren’t available in this view.');await dl.save({filename,data})}else if(NATIVE)await phone('share',{name:filename,data:await b64(data)});else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click()}say(miss?`Backup made, but ${miss} photos could not be included.`:'Backup made',null,null,6000)}catch{say('The backup was not saved.')}}
 async function restore(file){let j;try{j=JSON.parse(await file.text())}catch{}if(j?.app!=='receipt-wallet'||!Array.isArray(j.items))return settings('That isn’t a backup from this app.');
   let n=0,s=0;say('Adding from backup…',null,null,60000);
-  try{for(const d of j.items){if(!d?.id||!/^[\w-]{4,40}$/.test(d.id)||items.has(d.id)){s++;continue}const base=fresh(d.kind==='card'?'card':'receipt'),o={};for(const k in base)o[k]=d[k]??base[k];o.updatedAt=d.updatedAt||Date.now();o.items&&=Array.isArray(d.items)?d.items:[];o.files=[];for(const f of d.files||[])if(/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(f.type))o.files.push(await store.putFile(unb64(f.data,f.type),f.name));await store.save(o);n++}}
+  try{for(const d of j.items){if(!d?.id||!/^[\w-]{4,40}$/.test(d.id)||items.has(d.id)){if(d?.kind!=='folder')s++;continue}const base=fresh(['card','folder'].includes(d.kind)?d.kind:'receipt'),o={};for(const k in base)o[k]=d[k]??base[k];o.updatedAt=d.updatedAt||Date.now();o.items&&=Array.isArray(d.items)?d.items:[];o.files=[];for(const f of d.files||[])if(/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(f.type))o.files.push(await store.putFile(unb64(f.data,f.type),f.name));await store.save(o);if(d.kind!=='folder')n++}}
   catch(e){$('#toast')?.remove();draw();return settings(`Added ${n}, then stopped: ${e.message||'storage refused'}`)}
   $('#toast')?.remove();draw();settings(`Added ${n} from the backup.${s?` ${s} were already here.`:''}`)}
 
 /* ---------- events ---------- */
-const go=t=>{tab=t;filter='all';limit=150;$('#q').value='';history.replaceState(null,'','#'+t);draw();$('#main').scrollTo(0,0)};
+const go=t=>{tab=t;filter='all';inFolder='';limit=150;$('#q').value='';history.replaceState(null,'','#'+t);draw();$('#main').scrollTo(0,0)};
 $('#tab-receipts').onclick=()=>go('receipts');$('#tab-cards').onclick=()=>go('cards');
 $('#add').onclick=()=>store?addMenu():say('Still opening. Try again in a moment.');$('#gear').onclick=()=>store&&settings();$('#state').onclick=()=>settings();
 $('#q').oninput=()=>{limit=150;draw()};
 $('#chips').onclick=e=>{const b=e.target.closest('[data-k]');if(b){filter=b.dataset.k;draw()}};
-$('#list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.id)detail(b.dataset.id);else if('clear'in b.dataset){$('#q').value='';filter='all';draw()}else if('more'in b.dataset){limit+=150;draw()}};
-for(const i of['cam','pick'])$('#'+i).onchange=e=>{const f=[...e.target.files];e.target.value='';take(f)};
+$('#folders').onclick=e=>{const b=e.target.closest('button');if(!b)return;if('edit'in b.dataset)return store?folderSheet():say('Still opening. Try again in a moment.');inFolder=b.dataset.k;filter='all';limit=150;const x=$('#folders').scrollLeft;draw();$('#folders').scrollLeft=x;$('#main').scrollTo(0,0)};
+$('#list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.id)detail(b.dataset.id);else if('clear'in b.dataset){$('#q').value='';filter='all';inFolder='';draw()}else if('more'in b.dataset){limit+=150;draw()}};
+for(const i of['cam','pick'])$('#'+i).onchange=e=>{const f=[...e.target.files];e.target.value='';i==='pick'?bring(f):take(f)};
 $('#imp').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)restore(f)};
+// drag a file from the computer onto the page
+{let own=false,timer;const files=e=>!own&&[...e.dataTransfer?.types||[]].includes('Files'),off=()=>{clearTimeout(timer);$('#drop')?.remove()};
+addEventListener('dragstart',()=>own=true);addEventListener('dragend',()=>own=false);
+for(const n of['dragenter','dragover'])addEventListener(n,e=>{if(!files(e))return;e.preventDefault();const shut=!store||!$('#gate').hidden;e.dataTransfer.dropEffect=shut?'none':'copy';if(shut)return;
+  if(!$('#drop')){const o=document.createElement('div'),k=draft?draft.kind:tab==='cards'?'card':'receipt',f=!draft&&k==='receipt'&&folders().find(x=>x.id===inFolder);o.id='drop';o.innerHTML=`<p>${draft?`Drop to attach it to this ${k}`:`Drop to add a ${k}`}<small>${f?'It goes in '+esc(f.name)+'. ':''}PDF, PNG, JPEG or saved email</small></p>`;(S.open?S:document.body).append(o)}
+  clearTimeout(timer);timer=setTimeout(off,700)});
+addEventListener('drop',e=>{if(!files(e))return;e.preventDefault();off();if(store&&$('#gate').hidden)bring(e.dataTransfer.files)})}
 S.addEventListener('cancel',e=>{e.preventDefault();ask()});
-const ask=()=>{if(draft&&!draft.$sure&&(draft.$blobs.length||draft.$touched)){draft.$sure=1;say('Close without saving?','Discard',close,5000);setTimeout(()=>{if(draft)draft.$sure=0},5000)}else close()};
-B.addEventListener('input',e=>{const t=e.target,d=draft;if(!d)return;d.$touched=1;
+const ask=()=>{if(draft&&!draft.$sure&&(draft.$blobs.length||draft.$touched)){draft.$sure=1;say('Close without saving?','Discard',quit,5000);setTimeout(()=>{if(draft)draft.$sure=0},5000)}else quit()};
+B.addEventListener('input',e=>{const t=e.target,d=draft;if(!d)return;d.$touched=1;if('nf'in t.dataset){d.$nf=t.value;return}
   if(t.dataset.k){const i=d.items[t.dataset.i];i[t.dataset.k]=t.dataset.k==='name'?t.value:num(t.value);return}
   const k=t.dataset.f;if(!k)return;t.closest('.un')?.classList.remove('un');d.$un=d.$un.filter(x=>x!==k);
+  if(k==='folder'&&t.value==='+'){d.$nf='';t.closest('label').outerHTML=newFolderBox('');$('#f-nf').focus();return}
   if(k==='category'&&t.value==='+'){const w=t.closest('label');w.innerHTML='New category<input id="f-category" data-f="category" maxlength="40" autocomplete="off">';d.category='Other';w.querySelector('input').focus();return}
   d[k]=k==='total'?num(t.value):k==='warrantyMonths'?num(t.value):t.value;if(k==='category'&&!t.value.trim())d.category='Other';
   if(k==='warrantyMonths'||k==='date'&&d.warrantyMonths){d.warrantyUntil=d.warrantyMonths?addMonths(d.date,d.warrantyMonths):'';$('#f-warrantyUntil').value=d.warrantyUntil;if(d.warrantyMonths&&!d.date)say('Add the date bought to work out the end date.')}
   if(k==='warrantyUntil'){d.warrantyMonths=null;$('#f-warrantyMonths').value=''}});
-B.addEventListener('change',e=>{if(e.target.id==='ccy'){saveCfg({currency:e.target.value});say('Usual currency is now '+e.target.value)}});
+B.addEventListener('change',async e=>{const t=e.target;if(t.dataset.fn)return renames();
+  if(t.id==='mv'){const id=view;if(t.value==='+')return folderSheet(id);try{await fileIn(id,t.value);draw();say(t.value?'Moved to '+items.get(t.value).name:'Taken out of its folder')}catch(x){say('Not saved. '+(x.message||'Try again.'),null,null,7000);detail(id)}return}
+  if(e.target.id==='ccy'){saveCfg({currency:e.target.value});say('Usual currency is now '+e.target.value)}});
 B.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset,d=draft;
   if(D.rm){d.items.splice(D.rm,1);$('#its').innerHTML=itemRows();return}
   if(D.rb){d.$blobs.splice(D.rb,1);return form()}if(D.rf){(d.$drop??=[]).push(d.files.find(f=>f.id===D.rf));d.files=d.files.filter(f=>f.id!==D.rf);return form()}
+  if(D.fd)return removeItem(D.fd,'Folder deleted. Its receipts are kept.');
   switch(D.a){
+   case'folders':return folderSheet();
+   case'together':{const f=held;held=[];return take(f)}case'apart':queue=held;held=[];queued=queue.length;return nextFile();case'next':return nextFile();case'stop':queue=[];return close();
    case'close':return ask();case'cam':if(!NATIVE)return $('#cam').click();
     try{const p=await phone('scan');if(p.length)take(p.map((x,i)=>new File([unb64(x,'image/jpeg')],`Scan ${i+1}.jpg`,{type:'image/jpeg'})))}catch{$('#cam').click()}return;case'pick':return $('#pick').click();
    case'blank':start();if(draft.kind==='receipt'){draft.date=today();draft.items=[{name:'',qty:1,price:null}]}return form();
