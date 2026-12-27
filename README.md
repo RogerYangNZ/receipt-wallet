@@ -24,6 +24,7 @@ If a password leaks or a device is lost, revoke the access key on GitHub. Older 
 ## Files in the private repository
 - `receipts/<year>/<date>-<store>-<id>.json`
 - `cards/<name>-<id>.json`
+- `folders/<id>.json`: a folder's name. Each receipt records the id of its folder.
 - `files/<year>/<id>.jpg` or `.pdf`
 
 Deleted receipts remain in that repository's git history.
